@@ -44,7 +44,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
 
 0. **核对宿主阶段与目标分支（动手第一步）**：必须先跑 `bun run dsh-status`。
    - 若为**待命期**（进行中预发布线为“无”）：**无需创建或更新 `alpha` 分支**，目标分支直接为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release；
-   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 创建 `alpha` 分支（`git checkout -b alpha main`）并跑 `bun run adapt <新线版本>`；目标分支为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建出 `alpha` 分支并在 `.agents/worktrees/alpha` 建工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出停在 `main` 不动，见 skill `dsh-plugin-worktree`），在该工作树里跑 `bun run adapt <新线版本>`；目标分支为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
 1. 在目标分支开发 + `bun run test:ci`（build + typecheck + test）全绿；
 2. 启动隔离测试实例真实验证（不占用用户的 `~/.dsh`）：
 
