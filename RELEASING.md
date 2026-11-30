@@ -206,7 +206,7 @@ Releases 页取对应版本 tarball 资产的 URL，`dsh plugin add <tarball URL
 1. **核对宿主阶段与目标分支（动手第一步）**：
    先跑 `bun run dsh-status` 确认状态：
    - **待命期**（进行中预发布线为“无”）：**无需创建或维护 `alpha` 分支**，目标分支直接为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
-   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 创建 `alpha` 分支（`git checkout -b alpha main`）并跑 `bun run adapt <新线版本>`；目标分支为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建出 `alpha` 分支并在 `.agents/worktrees/alpha` 建工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出停在 `main` 不动，见 skill `dsh-plugin-worktree`），在该工作树里跑 `bun run adapt <新线版本>`；目标分支为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
    确认目标分支后，在目标分支修改代码并推送分支开 PR，CI `test.yml` 全绿。
 2. 启动隔离测试实例（独立 `DSH_HOME` + 本地路径安装插件），在真实浏览器
    里验证功能与控制台（详见 AGENTS.md「CI 门禁与本地验证分工」）。未通过就回到 1，
@@ -307,10 +307,10 @@ done
 该线发完最新 rc（即正式版）后，按「双线生命周期」第 4 步把 alpha 的累积改动
 压缩成单个提交搬进 main 并适配该正式版。
 
-- **工作区隔离**：`main` 与 `alpha` 用 git worktree 并存（主检出目录停在活跃
-  的 `alpha`，`.agents/worktrees/main` 是稳定线工作树），不要在主检出目录里切分支——
-  `lib/` 与 `node_modules` 不受 git 管理，切分支会残留上一条线的构建产物与
-  依赖解析。进入任一工作树后先 `bun install`，构建产物可疑就重新 build。
+- **工作区隔离**：`main` 与 `alpha` 用 git worktree 并存（主检出目录停在 `main`
+  不动，活跃期的 `alpha` 在 `.agents/worktrees/alpha` 有独立工作树），不要在主检出
+  目录里切分支——`lib/` 与 `node_modules` 不受 git 管理，切分支会残留上一条线的
+  构建产物与依赖解析。进入任一工作树后先 `bun install`，构建产物可疑就重新 build。
 - **收敛时搬源码**：只搬 `src/`、`client/`、`CHANGELOG.md` 和 `package.json`
   里与依赖无关的字段；**依赖 range 与 `bun.lock` 永不跨分支搬运**——
   到达 main 后按稳定线宿主版本核对依赖，`bun install` 重新生成 lockfile。
@@ -447,7 +447,8 @@ main** 重新拉一条 alpha 分支来适配它；该线发完最新 rc（即其
    **才从当下的最新 main 分叉创建 alpha 分支**：
 
    ```bash
-   git checkout -b alpha main
+   git worktree add -b alpha .agents/worktrees/alpha main   # 主检出停在 main 不动，alpha 在独立工作树（见 skill dsh-plugin-worktree）
+   cd .agents/worktrees/alpha
    node scripts/adapt-dsh.mjs <新线版本>   # 改全部 @deepseek-ai/dsh-* range 与 engines.dsh
    # ↑ 确认无破坏性变更、旧宿主验证通过后可加 --compat <同线下界> 写兼容范围（见「兼容声明与 engines.dsh」）
    bun install                             # 重新生成 lockfile

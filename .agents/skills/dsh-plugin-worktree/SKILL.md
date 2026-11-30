@@ -8,15 +8,14 @@ description: DSH 插件跨分支 worktree 操作纪律。触发：在 main 与 a
 ## 何时需要 worktree（先跑 `bun run dsh-status`）
 
 - **待命期**（无进行中的 alpha 预发布线）：仓库单主干 `main` 运转，**不创建也不维护 `alpha` 分支与 worktree**，直接在 `main` 工作。
-- **活跃期**（DSH 发布了新 alpha 线）：主检出切到从最新 `main` 建出的 `alpha`，`main` 另建 worktree 并存
-  （RELEASING「跨分支同步」的工作区隔离）；**绝不在主检出目录里来回 checkout**——`lib/` 与 `node_modules` 被 gitignore，切分支后残留的是上一条分支的构建产物与依赖解析。
+- **活跃期**（DSH 发布了新 alpha 线）：从最新 `main` 建出 `alpha`，在 `.agents/worktrees/alpha` 建工作树并存，
+  主检出停在 `main` 不动（RELEASING「跨分支同步」的工作区隔离）；**绝不在主检出目录里来回 checkout**——`lib/` 与 `node_modules` 被 gitignore，切分支后残留的是上一条分支的构建产物与依赖解析。
 
 ## 创建与使用
 
 ```bash
-git checkout -b alpha main                                # 主检出停在活跃线（待命期无 alpha，见上）
-git worktree add .agents/worktrees/main main              # 稳定线另建工作树（DSH 工作树池，池内自带忽略文件）
-cd .agents/worktrees/main && bun install && bun run build # 每个工作树独立安装构建
+git worktree add -b alpha .agents/worktrees/alpha main    # 主检出停在 main 不动；alpha 在独立工作树（分支已存在时去掉 -b alpha；DSH 工作树池，池内自带忽略文件）
+cd .agents/worktrees/alpha && bun install && bun run build # 每个工作树独立安装构建（待命期无 alpha，见上）
 ```
 
 跨分支 cherry-pick 直接在两个工作树目录之间进行，互不污染；每次进入 worktree 或主检出后先确认 `lib/` 是当前分支的产物（不确定就重新 build）。
