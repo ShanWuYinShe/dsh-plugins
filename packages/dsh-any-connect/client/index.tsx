@@ -20,14 +20,14 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { WorkBuddyConfigPage } from './WorkBuddyConfigPage.js'
 import type { WorkBuddyConfigPageInjected } from './WorkBuddyConfigPage.js'
 import { en, zh } from './locales.js'
 import type { WorkBuddySettingsKey } from './locales.js'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** WorkBuddy plugin card copy. */
     'settings.anyconnect': WorkBuddySettingsKey

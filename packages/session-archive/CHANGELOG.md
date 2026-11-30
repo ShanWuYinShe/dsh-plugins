@@ -1,3 +1,13 @@
+## 0.3.41-alpha.2 (2026-11-30)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.3（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.3`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（已在 0.2.3-alpha.2 隔离实例验证装载与核心链路）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.2`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.2`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.2`；
+  * 跟随宿主约定，`@deepseek-ai/dsh-client-ui-slots` 的类型导入与 `declare module` 增强迁到 `/client` 子路径（宿主已把该包类型面迁到 `lib/types/client`，根导出上的 `types` 仅为兼容残留）；纯类型改动，无运行时影响；
+  * 宿主 `SessionHeader.origin` 扩为 `'subagent' | 'side'`（新增 side conversation 分类），本插件不依赖该字段；`dsh-client-ui-sidebar` 的 `sidebar.session.action` 契约变更不影响本插件使用的 `sidebar.footer.action`；Typert 工件按新宿主契约重新生成，隔离实例验证归档面板链路正常。
+
 ## 0.3.41-alpha.1 (2026-11-22)
 
 ### 优化
