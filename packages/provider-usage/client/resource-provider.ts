@@ -23,7 +23,7 @@ import type { UsageSnapshot } from '../src/types.js'
 /** 本插件独占的 resource 协议键(dsh-resource:// 的 host 段)；外部只经 useResource 地址访问。 */
 const USAGE_RESOURCE_PROTOCOL = 'provider-usage'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface ResourceProtocolMap {
     /** usage 订阅面的值类型：与 route 序列化形状一致(snapshot 或未查询标记)。 */
     [USAGE_RESOURCE_PROTOCOL]: SnapshotAnswer

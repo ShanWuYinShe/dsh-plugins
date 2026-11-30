@@ -1,3 +1,15 @@
+## 0.5.8-alpha.4 (2026-11-30)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.3（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.3`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（已在 0.2.3-alpha.2 隔离实例验证装载与核心链路）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.2`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.2`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.2`；
+  * `@earendil-works/pi-ai` 随宿主升到 1.7.0（声明 range `^1.3.0` 不变，与宿主 `dsh-llm-pi-ai` 共用同一实例，无重复副本）；
+  * 宿主 `dsh-llm-pi-ai` 新增 provider row（`ProviderRowConfig` / `rowProfile` / `./provider` 导出）、`dsh-llm` 新增 `isModelInCatalog` 与 `INVALID_TOOL_ARGUMENTS` 错误码，均为加法变更，本插件无需改动；
+  * 跟随宿主约定，`@deepseek-ai/dsh-client-ui-slots` 的类型导入与 `declare module` 增强迁到 `/client` 子路径（宿主已把该包类型面迁到 `lib/types/client`，根导出上的 `types` 仅为兼容残留）；纯类型改动，无运行时影响；
+  * bin 自包含闭包随宿主升级（cordis / cosmokit / schemastery alpha.2、`dsh-*` alpha.3），`THIRD_PARTY_NOTICES.md` 同步。
+
 ## 0.5.8-alpha.3 (2026-11-23)
 
 ### 修复
