@@ -78,6 +78,13 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
    - 启动日志里 URL 的 `token=` 每次启动随机变化，重启后旧 token 一律失效；
      后台起宿主用双重 fork（`( nohup … >log 2>&1 & )`）——普通 `… &` 会让
      bash 等待整棵进程树直到超时。
+   - **任何宿主 CLI 调用都必须带 `DSH_HOME=<验证 home>`，`--help` 也不例外**：不带时
+     CLI 落到用户真实 `~/.dsh`——`dsh web --help` 会按真实 profile 装载并尝试改写
+     `~/.dsh/profiles/web/cordis.yml`（受限沙盒下 EPERM 拦住；无沙盒时会真的写），
+     还会把真实 profile 里旧插件的 `incompatible with dsh … / skipping profile bundle`
+     日志混进输出。装插件同样带 `DSH_HOME`：
+     `DSH_HOME=<验证 home> node <host>/lib/bin.js plugin --profile web add <本地路径>`
+     （profile 首次使用自动初始化，可在起宿主前装好）。
 
    **沙盒下 bun 装包**：`~/.bun/install/cache` 已由 sandbox-extra-roots 插件放行，
    `bun install` 无需任何重定向。未配该插件的环境会报 `error: bun is unable to write
