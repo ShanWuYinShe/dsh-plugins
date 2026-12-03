@@ -106,6 +106,12 @@ describe('WorkBuddy Host settings integration', () => {
     expect(byId.get('glm-5.1')?.name).toBe('GLM-5.1 · x0.79')
     expect(byId.get('auto')?.name).toBe('Auto')
     expect(byId.get('auto')?.description).toBeUndefined()
+    // 纯倍率模型只在名字后缀里出现一次费率：不再出同文案的中性徽标。
+    expect(byId.get('glm-5.1')?.badge).toBeUndefined()
+    expect(byId.get('glm-5.3')?.badge).toBeUndefined()
+    // 免费与促销文案仍由徽标承载（名字里不带中文「免费」）。
+    expect(byId.get('hy4free')?.badge).toEqual({ text: { en: 'Free', zh: '免费' }, tone: 'success' })
+    expect(byId.get('glm-5.2')?.badge).toEqual({ text: { en: '夜间折扣', zh: '夜间折扣' }, tone: 'info' })
 
     // Image modalities follow the per-model catalog flag (fallback list here):
     // image-capable entries expose `image`, glm-5.1 stays text-only.

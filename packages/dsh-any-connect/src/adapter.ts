@@ -353,17 +353,20 @@ export function createWorkBuddyAdapter(options: WorkBuddyAdapterOptions): WorkBu
 /**
  * Short provider-authored badge for one model (DSH 0.2.2 `LlmModelInfo.badge`).
  *
- * Same decision as the name suffix — see {@link billingLabel} — re-encoded as
- * localized text plus a tone so the native selector can render it directly.
+ * Only facts the model name cannot carry get a badge: free and upstream
+ * promotion labels are localized text, while the plain credits multiplier is
+ * already the name suffix (see {@link withRate}). Returning the multiplier
+ * here as well made the native selector render one rate twice — once inside
+ * `name`, once as the badge — so a plain rate yields no badge.
  *
  * @param info - that model's catalog entry.
- * @returns the badge, or undefined when the catalog discloses no billing data.
+ * @returns the badge, or undefined when neither free nor a promotion applies.
  */
 export function modelBadge(info: WorkBuddyModelInfo): LlmModelBadge | undefined {
-  const { free, promo, rate } = billingFacts(info)
+  const { free, promo } = billingFacts(info)
   if (free) return { text: { en: 'Free', zh: '免费' }, tone: 'success' }
   if (promo !== undefined) return { text: { en: promo, zh: promo }, tone: 'info' }
-  return rate === undefined ? undefined : { text: rate, tone: 'neutral' }
+  return undefined
 }
 
 /**
