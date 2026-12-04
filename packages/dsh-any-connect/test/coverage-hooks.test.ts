@@ -248,6 +248,7 @@ describe('useVariantCard 动作与定时器', () => {
 /** useVariantsPage 的 harness：暴露轮询/重试/展开动作。 */
 interface PageApi {
   statuses: Record<string, CardStatus>
+  loaded: boolean
   retryOne(variant: WorkBuddyCardVariant): void
   toggleOpen(id: string): void
   fetchOne(variant: WorkBuddyCardVariant, signal?: AbortSignal): Promise<WorkBuddyWebStatus>
@@ -269,6 +270,28 @@ async function flush(times = 3): Promise<void> {
 }
 
 describe('useVariantsPage 轮询与可见性', () => {
+  it('「全部未登录」提示要等每个变体都落定：首个变体先回 signed-out 时不提前出现', async () => {
+    const first = CARD_VARIANTS[0]!
+    let releaseSlow: ((value: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      if (String(input) === first.statusPath) {
+        return await new Promise<Response>(resolve => { releaseSlow = resolve })
+      }
+      return new Response(JSON.stringify({ status: 'signed-out' }), { status: 200 })
+    }))
+    await act(async () => { root.render(createElement(PageHarness)) })
+    await flush()
+    // 其余变体都已落定为 signed-out，第一个还在加载：此时不能说「全部未登录」。
+    expect(Object.values(pageApi!.statuses).filter(status => status !== undefined).length).toBeGreaterThanOrEqual(3)
+    expect(pageApi!.loaded, '仍有变体在加载时不应判定为全部未登录').toBe(false)
+    await act(async () => {
+      releaseSlow?.(new Response(JSON.stringify({ status: 'signed-out' }), { status: 200 }))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await flush()
+    expect(pageApi!.loaded).toBe(true)
+  })
+
   it('挂载首拉 + 60s 轮询；整改/展开动作走同一落定链', async () => {
     const fetched: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {

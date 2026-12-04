@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { domainCreditLedgerPersistence, domainStateStore } from '../src/state-st
 import type { WorkBuddyStateStore } from '../src/state-store.js'
 import type { WorkBuddyCredential } from '../src/auth-types.js'
 import { clearHostHeartbeat, isHeartbeatProcessAlive, processStartTimeMs, readHostHeartbeat, writeHostHeartbeat } from '../src/host-heartbeat.js'
-import { codingPlanWhitelistFromConfig, readZcodeCodingPlanWhitelist } from '../src/zcode-builtin-catalog.js'
+import { builtinConfigCandidates, codingPlanWhitelistFromConfig, readZcodeCodingPlanWhitelist } from '../src/zcode-builtin-catalog.js'
 import { createCatalogTimers } from '../src/catalog-timers.js'
 import { decryptZCodeEncryptedKey } from '../src/auth-zcode-crypto.js'
 import crypto from 'node:crypto'
@@ -61,6 +61,8 @@ async function composePlugin(options: {
   routes: FakeRouteRegistry
   settingsConfigure: ReturnType<typeof vi.fn>
   domainClose: ReturnType<typeof vi.fn>
+  /** 域表访问：插件续体 open 后 setState 会立刻取 auth 表——这是「续体已跑过」的正向信号。 */
+  domainTable: ReturnType<typeof vi.fn>
   loggerError: ReturnType<typeof vi.spyOn>
 }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-any-connect-cov-'))
@@ -75,15 +77,16 @@ async function composePlugin(options: {
   // 插件对可选服务失败的可见性。
   let loggerError: ReturnType<typeof vi.spyOn> | undefined
   const tables = new Map<string, { get: () => unknown; put: () => Promise<void>; delete: () => Promise<void> }>()
+  const domainTable = vi.fn((name: string) => {
+    let table = tables.get(name)
+    if (table === undefined) {
+      table = { get: () => undefined, put: async () => {}, delete: async () => {} }
+      tables.set(name, table)
+    }
+    return table
+  })
   const fakeDomain = {
-    table: (name: string) => {
-      let table = tables.get(name)
-      if (table === undefined) {
-        table = { get: () => undefined, put: async () => {}, delete: async () => {} }
-        tables.set(name, table)
-      }
-      return table
-    },
+    table: domainTable,
     close: domainClose,
   }
 
@@ -109,7 +112,7 @@ async function composePlugin(options: {
   await ctx.plugin(AnyConnect, { authFile: desktop, authFileAI: join(root, 'no-such-ai.info') })
   await vi.waitFor(() => { expect(routes.handlers.size).toBeGreaterThanOrEqual(8) }, { timeout: 10_000 })
   await vi.waitFor(() => { expect(ctx.llm.listProviders().length).toBe(4) }, { timeout: 10_000 })
-  return { ctx, routes, settingsConfigure, domainClose, loggerError: loggerError! }
+  return { ctx, routes, settingsConfigure, domainClose, domainTable, loggerError: loggerError! }
 }
 
 /** 以最小 req/res 桩调用插件路由处理器（真实 handler，不挂 HTTP server）。 */
@@ -135,10 +138,12 @@ async function callRoute(
 
 describe('入口组装：settings / storageDomain 注入与卸载', () => {
   it('settings 可用时 configure({auto:false}) 进 effect；storageDomain 就绪后注入域存取并在卸载时 close', async () => {
-    const { ctx, settingsConfigure, domainClose } = await composePlugin()
+    const { ctx, settingsConfigure, domainClose, domainTable } = await composePlugin()
     expect(settingsConfigure).toHaveBeenCalledWith({ auto: false }, expect.anything())
-    // 域就绪是异步续体：等 open 落定后 close 由插件 effect 持有，卸载时执行。
-    await vi.waitFor(() => { expect(domainClose).not.toHaveBeenCalled() }, { timeout: 5_000 })
+    // 域就绪是异步续体：等它真的跑过（setState 取 auth 表）再卸载——此前这里
+    // 等的是「close 还没被调用」的负向条件，首轮即过，什么都没等。
+    await vi.waitFor(() => { expect(domainTable, 'open 落定后续体应注入域存取').toHaveBeenCalled() }, { timeout: 5_000 })
+    expect(domainClose).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
     context = undefined
     expect(domainClose, '卸载必须关闭打开的存储域').toHaveBeenCalledTimes(1)
@@ -307,19 +312,25 @@ describe('zcode-builtin-catalog：候选路径与解析容错', () => {
   it('win32/linux/darwin 平台候选都能构造且缺失文件时安全返回 undefined', () => {
     const platform = vi.spyOn(process, 'platform', 'get')
     vi.stubEnv('ZCODE_BUILTIN_CONFIG', '')
-    // 注入空 home，保证不读本机真实 ZCode 运行时缓存（否则 win32 也会命中 darwin 缓存）。
+    // 注入空 home、空 env 与显式 wsl=false：保证不读本机真实 ZCode——包括 WSL
+    // 开发机上 Windows 宿主的安装（否则 linux 会真的命中 /mnt/c 下的白名单，
+    // 用例结果随开发机漂移）。
     const emptyHome = mkdtempSync(join(tmpdir(), 'zcode-empty-home-'))
     try {
       for (const p of ['win32', 'linux'] as const) {
         platform.mockReturnValue(p)
-        expect(readZcodeCodingPlanWhitelist(undefined, emptyHome), p).toBeUndefined()
+        const candidates = builtinConfigCandidates(undefined, p, false, {}, emptyHome)
+        expect(candidates.length, p).toBeGreaterThan(0)
+        for (const candidate of candidates) expect(existsSync(candidate), `${p}: ${candidate}`).toBe(false)
       }
+      // 显式指向不存在的文件（最高优先级短路）：读不到就 undefined，不抛错。
+      expect(readZcodeCodingPlanWhitelist(join(emptyHome, 'missing.json'))).toBeUndefined()
       // darwin 候选在装了 ZCode 的机器上会真的读到白名单：只断言不抛错、类型正确。
       platform.mockReturnValue('darwin')
       const darwin = readZcodeCodingPlanWhitelist(undefined, emptyHome)
       expect(darwin === undefined || darwin instanceof Set).toBe(true)
       platform.mockReturnValue('aix' as NodeJS.Platform)
-      expect(readZcodeCodingPlanWhitelist(undefined, emptyHome)).toBeUndefined()
+      expect(builtinConfigCandidates(undefined, 'aix', false, {}, emptyHome)).toEqual([])
     } finally {
       rmSync(emptyHome, { recursive: true, force: true })
     }
