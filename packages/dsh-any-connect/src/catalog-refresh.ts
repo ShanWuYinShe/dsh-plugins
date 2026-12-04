@@ -325,6 +325,8 @@ const START_PLAN_CLAIM_PROBE_TIMEOUT_MS = 3_000
         // 行变化导致旧记录失效的模型，都在这里自动入队。
         runtime.probeService?.probeMissingCandidates()
       } catch (error: unknown) {
+        // dispose 触发的 abort 不是上游故障：不记 catalogError、不告警、不重试。
+        if (shutdown.signal.aborted || isStopped()) return
         if (error instanceof RegionMismatchError) {
           // 配错了文件：隐藏分组并把原因留给卡片，不重试。
           if (!isStopped()) {
