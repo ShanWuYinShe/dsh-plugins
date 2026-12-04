@@ -78,7 +78,7 @@ export function RateLimitBox({ t, rateLimits, nowMs }: {
   return (
     <>
       {rateLimits.map(observation => (
-        <div key={`${observation.model ?? ''}\u0000${observation.policy ?? ''}`} style={rateLimitBoxStyle} role="status">
+        <div key={`${observation.model ?? ''}\u0000${observation.policy ?? ''}`} style={rateLimitBoxStyle}>
           <span style={rateLimitTitleStyle}>{t('rateLimitTitle')}</span>
           <span style={rateLimitLineStyle}>
             {observation.resetAt === undefined

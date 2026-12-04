@@ -9,7 +9,6 @@
 
 import {
   buttonStyle,
-  chevronStyle,
   dividerStyle,
   modelTableStyle,
   modelThStyle,
@@ -18,6 +17,7 @@ import {
   summaryToggleStyle,
 } from './config-styles.js'
 import { catalogSourceKey } from './config-types.js'
+import { ChevronIcon } from './ChevronIcon.js'
 import { ModelRow } from './ModelRow.js'
 import type { VariantCardView } from './useVariantCard.js'
 
@@ -48,7 +48,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                 aria-expanded={modelsOpen}
                 onClick={() => { setModelsOpen(!modelsOpen) }}
               >
-                <span aria-hidden="true" style={{ ...chevronStyle, fontSize: 14, transform: modelsOpen ? 'rotate(180deg)' : 'none' }}>⌄</span>
+                <ChevronIcon open={modelsOpen} size={14} />
                 <span>{t('modelsCount', { n: status.models.length })}</span>
               </button>
               {(status.excludedCount ?? 0) > 0 ? (
@@ -128,7 +128,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                   aria-expanded={excludedOpen}
                   onClick={() => { setExcludedOpen(!excludedOpen) }}
                 >
-                  <span aria-hidden="true" style={{ ...chevronStyle, fontSize: 14, transform: excludedOpen ? 'rotate(180deg)' : 'none' }}>⌄</span>
+                  <ChevronIcon open={excludedOpen} size={14} />
                   <span>{t('excludedSectionTitle', { n: excludedModels.length })}</span>
                 </button>
               </div>

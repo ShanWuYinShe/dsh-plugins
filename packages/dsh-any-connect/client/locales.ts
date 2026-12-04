@@ -15,7 +15,7 @@ export const en = {
   signedOutHintAI: 'Sign in once in the WorkBuddy AI desktop app; the model group appears here automatically.',
   signedOutHintZCode: 'Sign in once in the ZCode desktop app; the model group appears here automatically.',
 
-  allSignedOutHint: 'Sign in to any channel above and its models appear in DSH automatically — the model list, context windows, and effort levels all refresh on their own.',
+  allSignedOutHint: 'Sign in to any channel below and its models appear in DSH automatically — the model list, context windows, and effort levels all refresh on their own.',
   signedInAs: 'Signed in as {nickname}',
   creditsTotal: 'Current credit {total}',
   creditsLabel: 'Current credit',
@@ -115,7 +115,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   signedOutHintAI: '在 WorkBuddy AI 桌面 App 里登录一次即可，模型分组会自动出现在 DSH 中。',
   signedOutHintZCode: '在 ZCode 桌面客户端登录一次即可，模型分组会自动出现在 DSH 中。',
 
-  allSignedOutHint: '登录上方任一渠道，其模型会自动出现在 DSH 中——模型名单、上下文窗口与思考档位都会自动保持最新。',
+  allSignedOutHint: '登录下方任一渠道，其模型会自动出现在 DSH 中——模型名单、上下文窗口与思考档位都会自动保持最新。',
   signedInAs: '已登录：{nickname}',
   creditsTotal: '当前积分 {total}',
   creditsLabel: '当前积分',

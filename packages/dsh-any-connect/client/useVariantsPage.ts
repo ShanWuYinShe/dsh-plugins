@@ -161,7 +161,12 @@ export function useVariantsPage(t: WorkBuddyConfigPageInjected['t']) {
   }, [fetchAndApply])
 
   const anySignedIn = CARD_VARIANTS.some(variant => statuses[variant.id]?.status === 'signed-in')
-  const loaded = CARD_VARIANTS.some(variant => statuses[variant.id] !== undefined)
+  // 「全部未登录」提示要等**每个**变体都落定：首个变体先回 signed-out 而其余
+  // 仍在加载时就闪现「全部未登录」，是对用户的误导。
+  const loaded = CARD_VARIANTS.every(variant => {
+    const current = statuses[variant.id]
+    return current !== undefined && current.status !== 'loading'
+  })
 
   return {
     anySignedIn,
