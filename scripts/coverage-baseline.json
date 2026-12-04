@@ -8,6 +8,12 @@
     "lines": 93
   },
   "files": {
+    "packages/dsh-any-connect/client/ChevronIcon.tsx": {
+      "statements": 100,
+      "branches": 100,
+      "functions": 100,
+      "lines": 100
+    },
     "packages/dsh-any-connect/client/ModelRow.tsx": {
       "statements": 100,
       "branches": 96.15,
