@@ -277,6 +277,13 @@ describe('parseResetMessage', () => {
       .toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
   })
 
+  it('ISO 的 Z / 裸 UTC 是零偏移：不再按 UTC+8 反解早 8 小时', () => {
+    expect(parseResetMessage('will reset at 2026-10-30T06:20:02Z', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+    expect(parseResetMessage('reset at 2026-10-30 06:20:02 UTC', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+    // 带偏移的 UTC+8 仍按偏移读，不被 Z 规则吞掉。
+    expect(parseResetMessage('reset at 2026-10-30T14:20:02 (UTC+8)', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+  })
+
   it('正文有多个时刻时优先取 reset 附近的那个', () => {
     expect(parseResetMessage('started 2026-10-30 10:00:00, your usage will reset at 2026-10-30 14:20:02 UTC+8', MESSAGE_NOW))
       .toBe(Date.UTC(2026, 9, 30, 6, 20, 2))

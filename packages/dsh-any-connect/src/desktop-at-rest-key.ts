@@ -110,6 +110,11 @@ export interface WorkBuddyAtRestKeyProviderOptions {
    * waiting out the production 10s.
    */
   discoveryBudgetMs?: number
+  /**
+   * helper 失败后的负缓存窗口：窗口内不再重新 spawn（每次都要等满 helper
+   * 超时）。默认 30s；可注入供测试用短窗口走同一条路径。
+   */
+  failureCacheMs?: number
 }
 
 /**
@@ -145,6 +150,10 @@ export class WorkBuddyAtRestKeyProvider {
   private discoveredPath: string | undefined
   private cache: ResolvedKey | undefined
   private inflight: Promise<ResolvedKey> | undefined
+  /** 失败负缓存：到期时刻与上次失败（见 {@link protectorKeyFor}）。 */
+  private failureUntilMs = 0
+  private lastFailure: unknown
+  private readonly failureCacheMs: number
 
   constructor(options: WorkBuddyAtRestKeyProviderOptions) {
     this.product = options.product
@@ -169,6 +178,7 @@ export class WorkBuddyAtRestKeyProvider {
     this.windowsTools = options.windowsTools ?? workBuddyWindowsDiscoveryTools(this.wsl)
     this.discoveryBudgetMs = options.discoveryBudgetMs ?? WORKBUDDY_DISCOVERY_BUDGET_MS
     this.timeoutMs = options.timeoutMs ?? 10_000
+    this.failureCacheMs = options.failureCacheMs ?? 30_000
     this.spawnHelper = options.spawnHelper ?? (path => this.spawnAt(path))
     this.source = options.source ?? (() => this.spawnPayload())
   }
@@ -204,7 +214,23 @@ export class WorkBuddyAtRestKeyProvider {
     }
     const cached = this.cache
     if (cached !== undefined && requested.includes(cached.keyId)) return cached.key
+    // 失败负缓存：helper 起不来 / 超时后，窗口内不再反复 spawn Electron——
+    // 此前每次 resolve()/status() 都重试，坏环境下每条请求先挂满超时再失败。
+    if (this.inflight === undefined && Date.now() < this.failureUntilMs) throw this.lastFailure
     this.inflight ??= this.source().then(text => this.ingest(text))
+      .then(
+        resolved => { this.failureUntilMs = 0; return resolved },
+        (error: unknown) => {
+          // 发现失败（binary-not-found）不缓存：用户可能刚装好 / 挪动了 App，
+          // 下一次请求就该能找到（既有契约，electron-discovery #48）。只缓存
+          // 「helper 真跑了却失败 / 超时」——那类失败每次都要等满 helper 超时。
+          if (!(error instanceof WorkBuddyElectronPathError && error.reasonCode === 'electron-binary-not-found')) {
+            this.lastFailure = error
+            this.failureUntilMs = Date.now() + this.failureCacheMs
+          }
+          throw error
+        },
+      )
       .finally(() => {
         this.inflight = undefined
       })

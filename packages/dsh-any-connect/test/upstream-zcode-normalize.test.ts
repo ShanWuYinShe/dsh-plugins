@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { CODING_PLAN_FALLBACK_CREDITS, codingPlanCreditsFrom, mergeZCodeCatalogue } from '../src/upstream-zcode-normalize.js'
+import { codingPlanCreditsFrom, mergeZCodeCatalogue } from '../src/upstream-zcode-normalize.js'
 import type { WorkBuddyUpstreamModel } from '../src/upstream.js'
 
 function local(id: string, extra: Partial<WorkBuddyUpstreamModel> = {}): WorkBuddyUpstreamModel {
@@ -81,8 +81,19 @@ describe('codingPlanCreditsFrom', () => {
     expect(bad.accounts[0]?.expiredAt).toBeUndefined()
   })
 
-  it('没有数据时回退兜底账户', () => {
-    expect(codingPlanCreditsFrom({})).toEqual(CODING_PLAN_FALLBACK_CREDITS)
-    expect(codingPlanCreditsFrom({ data: [] })).toEqual(CODING_PLAN_FALLBACK_CREDITS)
+  it('data 不是数组（答非所问）时抛错，绝不编一个「有效」账户', () => {
+    expect(() => codingPlanCreditsFrom({})).toThrow('no data array')
+    expect(() => codingPlanCreditsFrom({ data: null })).toThrow('no data array')
+    expect(() => codingPlanCreditsFrom({ data: 'nope' })).toThrow('no data array')
+  })
+
+  it('空订阅列表是如实结论：没有任何账户、额度为 0（卡片据此显示「暂无额度」）', () => {
+    expect(codingPlanCreditsFrom({ data: [] })).toEqual({ total: 0, accounts: [] })
+  })
+
+  it('expireTime 是秒级 epoch 时按秒解释，不当毫秒解成 1970 年', () => {
+    const seconds = 1_790_697_600
+    const credits = codingPlanCreditsFrom({ data: [{ productName: 'P', status: 'VALID', expireTime: seconds }] })
+    expect(credits.accounts[0]?.expiredAt).toBe(new Date(seconds * 1000).toISOString())
   })
 })

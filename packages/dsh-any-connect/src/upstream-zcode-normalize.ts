@@ -10,12 +10,6 @@
 import type { WorkBuddyCreditAccount, WorkBuddyCredits, WorkBuddyUpstreamModel } from './upstream.js'
 import { defaultZCodeModelInfo } from './upstream-zcode-body.js'
 
-/** 订阅接口不可用时的兜底额度（HTTP 非 ok 与抛错两处共用，避免字面量漂移）。 */
-export const CODING_PLAN_FALLBACK_CREDITS: WorkBuddyCredits = {
-  total: 1,
-  accounts: [{ packageName: 'Coding Plan (有效)', remain: 1, size: 1 }],
-}
-
 /**
  * 三方合流：上游 paas 目录 ∩ 客户端产品面白名单，本地收录过的沿用整行。
  *
@@ -84,30 +78,33 @@ export function mergeZCodeCatalogue(
  * 界面上的 plan 标签必须用它，而不是写死 "Coding Plan"——那会把用户实际没有的套餐名
  * 报给用户。无效状态如实标注，有效期只在能解析时带上。
  */
-export function codingPlanCreditsFrom(json: { data?: Array<Record<string, any>> }): WorkBuddyCredits {
+export function codingPlanCreditsFrom(json: unknown): WorkBuddyCredits {
+  // 200 不等于查到了：`data` 不是数组就是答非所问，抛错交调用方按「没查到」
+  // 处理（status 报 creditsError），绝不编一个「有效」账户——那是把「没查到」
+  // 伪装成「有额度」。空数组则是如实结论：账户上没有订阅，额度为 0。
+  const data = (json as { data?: unknown } | null | undefined)?.data
+  if (!Array.isArray(data)) {
+    throw new Error('ZCode subscription list response has no data array')
+  }
   const accounts: WorkBuddyCreditAccount[] = []
-  if (Array.isArray(json.data) && json.data.length > 0) {
-    for (const item of json.data) {
-      const name = item.productName || 'Coding Plan'
-      const isValid = item.status === 'VALID' || item.status === 'ACTIVE'
-      let expiredAt: string | undefined
-      if (item.expireTime) {
-        const d = new Date(item.expireTime)
-        if (!Number.isNaN(d.getTime())) expiredAt = d.toISOString()
-      }
-      accounts.push({
-        packageName: isValid ? name + ' (有效)' : name + ' (' + (item.status ?? '未知') + ')',
-        planName: name,
-        remain: isValid ? 1 : 0,
-        size: 1,
-        ...expiredAt === undefined ? {} : { expiredAt },
-      })
+  for (const item of data as Array<Record<string, any>>) {
+    if (typeof item !== 'object' || item === null) continue
+    const name = item.productName || 'Coding Plan'
+    const isValid = item.status === 'VALID' || item.status === 'ACTIVE'
+    let expiredAt: string | undefined
+    if (item.expireTime) {
+      // 秒级 epoch（10 位）与毫秒（13 位）都见过：按位数嗅探，别把秒当毫秒
+      // 解成 1970 年（仓内夹具 usage.test.ts 用的就是秒）。
+      const raw = item.expireTime
+      const d = new Date(typeof raw === 'number' && raw < 1e11 ? raw * 1000 : raw)
+      if (!Number.isNaN(d.getTime())) expiredAt = d.toISOString()
     }
-  } else {
     accounts.push({
-      packageName: 'Coding Plan (有效)',
-      remain: 1,
+      packageName: isValid ? name + ' (有效)' : name + ' (' + (item.status ?? '未知') + ')',
+      planName: name,
+      remain: isValid ? 1 : 0,
       size: 1,
+      ...expiredAt === undefined ? {} : { expiredAt },
     })
   }
   return {

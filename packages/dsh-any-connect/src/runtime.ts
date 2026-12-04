@@ -86,6 +86,8 @@ export function createVariantRuntimeSet(deps: {
    * mkdir/write 的清理竞态（实测 ENOTEMPTY）。
    */
   const heartbeatWrites: Promise<void>[] = []
+  /** 本实例只写一次心跳（文档只含 pid/版本，逐变体重复写同一路径没有意义）。 */
+  let heartbeatWrite: Promise<void> | undefined
   // 上游 429 观测台账（进程内）：shim 写入，provider 卡片与 pill 读取。
   // 一个实例服务全部变体，按 provider 键分开记——用户切模型组时看到的是
   // 「这一条通道被限了多久、什么时候恢复」。
@@ -382,7 +384,9 @@ export function createVariantRuntimeSet(deps: {
           // report host health without a browser. Cleared on disposal; a stale
           // heartbeat after a crash is detected by PID in the reader.
           // 记录 promise 以便 dispose 等它落定（见 heartbeatWrites 的注释）。
-          heartbeatWrites.push(writeHostHeartbeat())
+          // 每个变体注册各写一次同一路径没有意义（文档只含 pid/版本），只写一次。
+          heartbeatWrite ??= writeHostHeartbeat()
+          heartbeatWrites.push(heartbeatWrite)
         } catch (error: unknown) {
           ctx.logger.error('dsh-any-connect: provider registration failed', error)
           return

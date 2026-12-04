@@ -189,6 +189,36 @@ describe('目录变化 → 通知宿主实时刷新模型选择框', () => {
     await vi.waitFor(() => { expect(publishes()).toBeGreaterThan(afterFirst) }, { timeout: 5000 })
   })
 
+  it('每小时定时刷新与在途刷新去重：重叠时不再多发上游请求', async () => {
+    // 只伪造 setInterval：两条定时器（60s sweep / 60min 刷新）走假时钟，其余
+    // I/O 与 waitFor 仍是真实时间。启动刷新挂起不放行，连推两拍小时刷新，
+    // 被测变体的上游拉取次数必须仍是 1。
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let release: (() => void) | undefined
+    try {
+      let wbCalls = 0
+      await installPlugin({
+        models: async () => {
+          wbCalls += 1
+          await new Promise<void>(resolve => { release = resolve })
+          return [catalogRow('alpha')]
+        },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      // 注册先于目录刷新落定：等启动刷新真的发出上游拉取（在途）再推进时钟。
+      await vi.waitFor(() => { expect(wbCalls, '启动刷新在途').toBe(1) }, { timeout: 5000 })
+
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(wbCalls, '在途未落定时，定时刷新不得再发一次').toBe(1)
+
+      release?.()
+      await vi.waitFor(async () => { expect(await servedIds()).toEqual(['alpha']) }, { timeout: 5000 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('登录后分组由隐藏变可见，同样广播', async () => {
     // 用户在桌面端登录，是"选择框里没有我的模型"最常见的原因。可见性翻转也是
     // 目录内容变化，必须通知，否则用户得刷新页面才看得见新分组。

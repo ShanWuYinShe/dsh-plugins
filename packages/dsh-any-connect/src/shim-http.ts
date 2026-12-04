@@ -117,16 +117,23 @@ export class RequestBodyTooLarge extends Error {
   constructor() { super('request body too large') }
 }
 
-/** Read a request body with a size cap; over-limit bodies fail the request. */
-export function readBody(req: IncomingMessage): Promise<Buffer> {
+/**
+ * Read a request body with a size cap; over-limit bodies fail the request.
+ *
+ * 超限时**不 destroy socket**：destroy 会抢在调用方写 413 之前把连接掐断，客户端
+ * 只看到 ECONNRESET（实测收到 0 字节），排障方向被带到「连接被重置」而不是
+ * 「请求体过大」。这里只暂停读取（不再累计内存），由调用方写 413 并带
+ * `Connection: close` 收尾。`limit` 可注入，供测试用小上限走同一条路径。
+ */
+export function readBody(req: IncomingMessage, limit = REQUEST_BODY_LIMIT): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
-      if (size > REQUEST_BODY_LIMIT) {
+      if (size > limit) {
+        req.pause()
         reject(new RequestBodyTooLarge())
-        req.destroy()
         return
       }
       chunks.push(chunk)

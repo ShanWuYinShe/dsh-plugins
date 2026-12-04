@@ -31,7 +31,7 @@ import {
 import type { ZCodeStartPlanContext } from './upstream-zcode-start-plan.js'
 import { chatStreamStartPlan, fetchStartPlanModels, fetchStartPlanClaimPreview, fetchStartPlanCredits } from './upstream-zcode-start-plan.js'
 import { defaultZCodeModelInfo, prepareAnthropicBody } from './upstream-zcode-body.js'
-import { CODING_PLAN_FALLBACK_CREDITS, codingPlanCreditsFrom, mergeZCodeCatalogue } from './upstream-zcode-normalize.js'
+import { codingPlanCreditsFrom, mergeZCodeCatalogue } from './upstream-zcode-normalize.js'
 
 /**
  * upstream-zcode.ts — ZCode 上游客户端（bigmodel 订阅通道 + Start Plan）。
@@ -251,12 +251,12 @@ export class ZCodeUpstreamClient {
         signal: creditsTimeout.signal,
       })
       if (!response.ok) {
-        return CODING_PLAN_FALLBACK_CREDITS
+        // 与 Start Plan 的额度查询同一契约：失败如实抛错（status 报 creditsError），
+        // 绝不拿一个编造的「Coding Plan (有效)」冒充额度。
+        throw new Error(`ZCode subscription request failed (${httpStatusLabel(response.status)})`)
       }
-      const json = await response.json() as { code?: number; data?: Array<{ productName?: string; status?: string; expireTime?: number | string }> }
+      const json: unknown = await response.json()
       return codingPlanCreditsFrom(json)
-    } catch {
-      return CODING_PLAN_FALLBACK_CREDITS
     } finally {
       creditsTimeout.dispose()
     }
