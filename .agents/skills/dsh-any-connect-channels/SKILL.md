@@ -115,8 +115,13 @@ GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance[?app_version=<ver>]
 |---|---|---|
 | A 有有效活动且解析出模型 | `ends_at` 秒级 epoch ×1000 ≥ now、`status` active（缺失视为有效） | 该名单 |
 | B 查询**成功**但无有效活动（未领取/已过期） | `plans` 过滤后为空 | **空名单**（分组隐藏） |
-| C 查询**失败**（HTTP 非 ok / 抛错） | — | `this.models` 兜底 |
+| C 查询**失败**（HTTP 非 ok / 信封 code≠0 / `data.plans` 非数组 / 抛错） | — | **抛错**，交 `catalog-refresh` 的 catch：保留已发布名单（saved/fallback）、记 `catalogError`、按策略重试；不落盘、不标 live |
 
+- **失败必须抛错，不能 `return this.models`**：两个 ZCode 变体的 `fetchModels` 与 WorkBuddy 线同一契约——
+  调用方靠「抛 / 不抛」区分「拉到了」与「没拉到」。此前失败也返回兜底名单，`runRefresh` 把它当成功：
+  `catalogSource='live'`、`catalogError` 清空、零重试，还 `catalogStore.save()` 落盘；Start Plan 更把
+  200+信封 code≠0 / `data.plans` 缺失 `?? []` 塌成 B 态空名单隐藏分组。回归 `test/zcode-upstream.test.ts`
+  （失败路径一律 `rejects`）。
 - 已确认有有效活动时，名单唯一真源是 entitlements；解析不出模型要返回空，**不许**回退 `this.models`
   （对 start-plan 而言那就是三个幻影模型，回退等于长出"看起来能用、一用就报错"的假名单）。
 - 空名单是合法降级信号（空目录 = DSH 隐藏该分组），但**不可持久化**：`refreshCatalog` 必须 `models.length > 0` 才 `catalogStore.save()`。
