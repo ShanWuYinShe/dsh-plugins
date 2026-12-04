@@ -8,8 +8,8 @@
  * - VariantsPage.tsx useVariantsPage.ts — 变体列表页（渲染）与页面状态/取数
  * - VariantCard.tsx VariantCardQuota.tsx VariantCardModels.tsx — 单卡组合、额度区块、模型区块（渲染）
  * - useVariantCard.ts variant-card-view.ts — 卡片状态/动作与纯派生视图（渲染之外的全部逻辑）
- * - StartPlanClaimBox.tsx RateLimitBox.tsx ModelRow.tsx SignedOutRow.tsx — 今日待领取提示框、
- *   上游限流提示框（只说上游给过的恢复时刻）、模型行、未登录行
+ * - StartPlanClaimBox.tsx RateLimitBox.tsx ModelRow.tsx SignedOutRow.tsx ChevronIcon.tsx — 今日待领取提示框、
+ *   上游限流提示框（只说上游给过的恢复时刻）、模型行、未登录行、折叠箭头（SVG）
  * - config-types.ts config-styles.ts config-format.ts — 共享类型/常量、内联样式与注入 CSS、展示格式化
  * - fetch-json.ts — JSON 响应读取共用助手（非 2xx 统一 HTTP_xxx 形抛错）
  * - locales.ts — 卡片文案
