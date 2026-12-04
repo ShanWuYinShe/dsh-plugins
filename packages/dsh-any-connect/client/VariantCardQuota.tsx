@@ -81,7 +81,7 @@ export function VariantCardQuota({ card }: { card: VariantCardView }): React.Rea
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 <span style={planNameStyle}>{displayPlanName ?? t('codingPlanLabel')}</span>
                 <span style={isPlanActive ? chipStyle : { ...chipStyle, background: 'var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.12))', color: 'var(--dsw-alias-label-tertiary)' }}>
-                  {planStateLabel ?? t('codingPlanActive')}
+                  {planStateLabel ?? t('planStateUnknown')}
                 </span>
               </div>
               <CardRefreshButton busy={busy} onClick={() => { void refreshWithCatalog() }} t={t} />

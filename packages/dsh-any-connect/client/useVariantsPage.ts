@@ -73,6 +73,18 @@ export function useVariantsPage(t: WorkBuddyConfigPageInjected['t']) {
     )
   }, [fetchOne, applyOne, beginFetch, isCurrentFetch])
 
+  // 卡片侧取数（刷新按钮 / 等目录落地 / 自动重拉）与页面轮询共用同一请求纪元：
+  // 落定后只有「仍是该变体最新一次请求」的文档才回写。此前卡片拿到的是裸
+  // fetchOne + 无条件 applyStatus，60s 轮询在途时点刷新，旧轮询响应后到即把
+  // 新文档覆盖回「目录离线」，最长挂 60s。
+  const fetchForCard = useCallback((variant: WorkBuddyCardVariant, signal?: AbortSignal): Promise<WorkBuddyWebStatus> => {
+    const seq = beginFetch(variant.id)
+    return fetchOne(variant, signal).then(next => {
+      if (isCurrentFetch(variant.id, seq)) applyOne(variant.id, next)
+      return next
+    })
+  }, [fetchOne, applyOne, beginFetch, isCurrentFetch])
+
   // 错误行重试：先回 loading 给即时反馈，再走与首拉同一条落定链。
   const retryOne = useCallback((variant: WorkBuddyCardVariant): void => {
     applyOne(variant.id, { status: 'loading' })
@@ -154,6 +166,7 @@ export function useVariantsPage(t: WorkBuddyConfigPageInjected['t']) {
   return {
     anySignedIn,
     applyOne,
+    fetchForCard,
     fetchOne,
     loaded,
     openIds,

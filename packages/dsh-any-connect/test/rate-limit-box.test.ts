@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RateLimitBox } from '../client/RateLimitBox.js'
 import type { WorkBuddyWebRateLimit } from '../src/status-paths.js'
 
@@ -111,6 +111,24 @@ describe('RateLimitBox：逐模型展示', () => {
 
   it('空数组等同于没有限流', () => {
     expect(render([], 1_000_000)).toBe('')
+  })
+
+  it('同一模型两条策略 → 两个框，key 不碰撞（不触发 React 重复 key 警告）', () => {
+    // 台账键是 provider+model+policy；此前 key 只取 model，同模型两条策略会
+    // 产生重复 key，控制台报错且框可能错位不更新。
+    const now = 1_000_000
+    const errors: unknown[] = []
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { errors.push(args) })
+    try {
+      const text = render([
+        { blockedAt: now, lastSeenAt: now, status: 429, hits: 1, model: 'glm-5.3', policy: 'rpm' },
+        { blockedAt: now, lastSeenAt: now, status: 429, hits: 2, model: 'glm-5.3', policy: 'tpd' },
+      ], now)
+      expect(text.split('rateLimitTitle')).toHaveLength(3)
+      expect(errors.some(args => String(args[0]).includes('same key'))).toBe(false)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('明确写出「插件不拦截请求」', () => {
