@@ -18,6 +18,7 @@ import { readZcodeCodingPlanWhitelist } from './zcode-builtin-catalog.js'
 import { parseCodingPlanQuota, type ZCodeCodingPlanQuota } from './zcode-quota.js'
 import { type StartPlanPreviewResult } from './zcode-plan-claim.js'
 import {
+  httpStatusLabel,
   JSON_TIMEOUT_MS,
   settleChatFetch,
   classifyUpstreamError,
@@ -161,11 +162,16 @@ export class ZCodeUpstreamClient {
     // Coding Plan 的名单真源是客户端内置 provider 目录（产品面），不是开放平台的
     // paas 目录：白名单拿不到（客户端未装/结构演进）就回已注册名单，不把未经验证
     // 的模型带进选择器（端点放行 ≠ 订阅覆盖，2026-10-06 实测见 zcode-builtin-catalog）。
+    //
+    // 失败语义与 WorkBuddy 线一致：上游请求失败 / 答非所问**抛错**，交给
+    // catalog-refresh 的 catch——保留已发布的名单、记 catalogError、按策略重试。
+    // 此前这里失败也 return this.models，调用方无法区分「拉到了」与「没拉到」，
+    // 把兜底名单标成 live 还落了盘。
     const whitelist = this.resolveCodingPlanWhitelist()
     if (whitelist === undefined) {
       return this.models
     }
-    // 超时同样走宿主 deadline：外层 try/catch 的降级语义（失败回退已有模型）不变。
+    // 超时同样走宿主 deadline：到点即抛，由调用方按「没拉到」处理。
     const modelsTimeout = await deadlineSignal(callerSignal, JSON_TIMEOUT_MS, 'ANY_CONNECT_JSON')
     try {
       const response = await fetch('https://open.bigmodel.cn/api/paas/v4/models', {
@@ -176,14 +182,15 @@ export class ZCodeUpstreamClient {
         signal: modelsTimeout.signal,
       })
       if (!response.ok) {
-        return this.models
+        throw new Error(`ZCode model catalog request failed (${httpStatusLabel(response.status)})`)
       }
-      const json = await response.json() as { data?: Array<{ id?: string }> }
+      const json = await response.json() as { data?: unknown }
       const upstreamIds = Array.isArray(json.data)
-        ? json.data.map(row => typeof row?.id === 'string' ? row.id.trim() : '').filter(id => id !== '')
+        ? (json.data as Array<{ id?: unknown }>).map(row => typeof row?.id === 'string' ? row.id.trim() : '').filter(id => id !== '')
         : []
       if (upstreamIds.length === 0) {
-        return this.models
+        // 开放平台目录不可能一个模型都没有：答空 = 答非所问，不是「上游没有模型」。
+        throw new Error('ZCode model catalog response lists no model ids')
       }
       // BigModel connection and API credentials verified; Coding Plan subscriber
       // models are preserved with their verified parameters (128K max tokens, custom rates).
@@ -195,10 +202,7 @@ export class ZCodeUpstreamClient {
       //   的走保守默认（官方上新时新模型能出现，但不虚报窗口与费率）；
       // - 本地收录、上游没列的：仍在白名单内才保留（目录接口可能只列一部分；
       //   官方从产品面下架的模型则随之消失，不再靠本地行续命）。
-      // 失败/空响应仍回退 this.models（上面的 return），语义不变。
       return mergeZCodeCatalogue(this.models, upstreamIds, whitelist)
-    } catch {
-      return this.models
     } finally {
       modelsTimeout.dispose()
     }

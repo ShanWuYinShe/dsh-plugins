@@ -431,6 +431,14 @@ describe('observeRateLimits', () => {
     expect(observeRateLimits({ provider: 'x', status: 402, kind: 'hard_credit' })).toEqual([])
   })
 
+  it('状态码 429/403 不绕过分类：欠费、权益拒绝、封禁都不是限流', () => {
+    // 同一个 429/403 里混着不可重试的处境；按状态码入台账会让 pill 对它们
+    // 显示「限流中 · 某时恢复」，用户白等一个不会来的恢复时刻。
+    expect(observeRateLimits({ provider: 'x', status: 429, kind: 'hard_credit' })).toEqual([])
+    expect(observeRateLimits({ provider: 'x', status: 403, kind: 'auth_forbidden' })).toEqual([])
+    expect(observeRateLimits({ provider: 'x', status: 429, kind: 'session_dead' })).toEqual([])
+  })
+
   it('一条响应里的多条策略各生成一条观测（策略字段透传）', () => {
     const observations = observeRateLimits({
       provider: 'workbuddy',

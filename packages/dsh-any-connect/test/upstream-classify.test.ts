@@ -38,6 +38,15 @@ describe('classifyUpstreamError：智谱 429 里的多种语义', () => {
     expect(classifyUpstreamError(429, '{"error": {"code": 1113}}')).toBe('hard_credit')
   })
 
+  it('字符串形态的 code 同样识别（上游序列化不统一）', () => {
+    expect(classifyUpstreamError(429, '{"error":{"code":"1113","message":"您的账户已欠费"}}')).toBe('hard_credit')
+    expect(classifyUpstreamError(429, '{"code": "1305"}')).toBe('soft_rate')
+  })
+
+  it('更长数字不误判：11135 不是 1113', () => {
+    expect(classifyUpstreamError(429, '{"error":{"code":11135}}')).toBe('soft_rate')
+  })
+
   it('未知错误码的 429 仍按限流处理（默认可重试是更安全的姿态）', () => {
     expect(classifyUpstreamError(429, '{"error":{"code":9999,"message":"something"}}')).toBe('soft_rate')
   })
@@ -45,6 +54,17 @@ describe('classifyUpstreamError：智谱 429 里的多种语义', () => {
   it('错误码只在 429 分支生效：非 429 的 1113 不改变原分类', () => {
     // 400 走 client，不该因为正文里出现错误码就被当成欠费。
     expect(classifyUpstreamError(400, '{"error":{"code":1113}}')).toBe('client')
+  })
+
+  it('401/403 里也按 code 字段归类：12153 登录态失效 → session_dead', () => {
+    expect(classifyUpstreamError(401, '{"code":12153,"msg":"登录态已失效"}')).toBe('session_dead')
+    expect(classifyUpstreamError(403, '{"code":"12153"}')).toBe('session_dead')
+  })
+
+  it('12153 不再裸子串匹配：requestId 里碰巧含 12153 的 5xx 仍是服务端故障', () => {
+    // 旧实现 body.includes('12153') 会把它判成 session_dead → shim 回 401 →
+    // 宿主显示「API 密钥无效」，与真实原因（上游 500）完全无关。
+    expect(classifyUpstreamError(500, '{"request_id":"a12153b","message":"boom"}')).toBe('server')
   })
 })
 

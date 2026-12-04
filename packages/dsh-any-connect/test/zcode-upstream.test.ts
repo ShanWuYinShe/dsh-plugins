@@ -213,15 +213,16 @@ it('attributes the plan to the client selection, not to the fallback key', async
 
   describe('ZCodeUpstreamClient', () => {
     it('returns fallback models', async () => {
-      // stub fetch:此用例断言的是 fallback 常量的形状,任何分支都返回
-      // this.models——不打 stub 会直连 open.bigmodel.cn(假 bearer),CI 断网
-      // 下挂满 30s deadline,有网环境产生无谓真实出口流量。
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
+      // 此用例断言的是 fallback 常量的形状：白名单不可得时直接返回 this.models
+      // 且不发上游请求（stub 仍打上并断言未调用——有网环境也不产生出口流量）。
+      const fetchSpy = vi.fn(async () => new Response('{}', { status: 500 }))
+      vi.stubGlobal('fetch', fetchSpy)
       const client = new ZCodeUpstreamClient({
         models: FALLBACK_ZCODE_MODELS,
-        resolveCodingPlanWhitelist: whitelistOf(['glm-5.3', 'glm-5.3-flash']),
+        resolveCodingPlanWhitelist: () => undefined,
       })
       const models = await client.fetchModels(dummyCredential)
+      expect(fetchSpy).not.toHaveBeenCalled()
       expect(models.map(m => m.id)).toEqual(['glm-5.4', 'glm-5.3', 'glm-5.3-flash'])
       expect(models.find(m => m.id === 'glm-5.3')?.contextWindow).toBe(1000000)
       expect(models.find(m => m.id === 'glm-5.3')?.maxTokens).toBe(128000)
@@ -352,30 +353,32 @@ it('attributes the plan to the client selection, not to the fallback key', async
       vi.unstubAllGlobals()
     })
 
-    it('上游返回空/null/非数组时回退 this.models', async () => {
+    it('上游返回空/null/非数组时抛错：答非所问不是「上游没有模型」', async () => {
       for (const data of [[], null, 'nope', undefined]) {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 200, data }), { status: 200 })))
-        const models = await new ZCodeUpstreamClient({
+        await expect(new ZCodeUpstreamClient({
           models: FALLBACK_ZCODE_MODELS,
           resolveCodingPlanWhitelist: whitelistOf(['glm-5.3', 'glm-5.3-flash']),
-        }).fetchModels(dummyCredential)
-        expect(models.map(m => m.id)).toEqual(['glm-5.4', 'glm-5.3', 'glm-5.3-flash'])
+        }).fetchModels(dummyCredential)).rejects.toThrow('lists no model ids')
       }
       vi.unstubAllGlobals()
     })
 
-    it('上游请求失败（非 ok / 抛错）时回退 this.models', async () => {
+    it('上游请求失败（非 ok / 抛错）时抛错，交调用方保留已发布名单并重试', async () => {
+      // 失败不能伪装成成功：此前 return this.models 让 catalog-refresh 把兜底
+      // 名单标成 live 还落盘；现在与 WorkBuddy 线一致——抛错，由 catch 保留
+      // 已发布内容、记 catalogError、按策略重试。
       vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 500 })))
-      expect((await new ZCodeUpstreamClient({
+      await expect(new ZCodeUpstreamClient({
         models: FALLBACK_ZCODE_MODELS,
         resolveCodingPlanWhitelist: whitelistOf(['glm-5.3', 'glm-5.3-flash']),
-      }).fetchModels(dummyCredential)).map(m => m.id)).toEqual(['glm-5.4', 'glm-5.3', 'glm-5.3-flash'])
+      }).fetchModels(dummyCredential)).rejects.toThrow('HTTP_500')
 
       vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
-      expect((await new ZCodeUpstreamClient({
+      await expect(new ZCodeUpstreamClient({
         models: FALLBACK_ZCODE_MODELS,
         resolveCodingPlanWhitelist: whitelistOf(['glm-5.3', 'glm-5.3-flash']),
-      }).fetchModels(dummyCredential)).map(m => m.id)).toEqual(['glm-5.4', 'glm-5.3', 'glm-5.3-flash'])
+      }).fetchModels(dummyCredential)).rejects.toThrow('network down')
       vi.unstubAllGlobals()
     })
 
@@ -894,11 +897,21 @@ describe('Start Plan 专属通道（额度绝不与 Coding Plan 混用）', () =
     expect(headers['X-Device-Mid']).toBe('mid-1')
   })
 
-  it('授权信息拿不到时退回已注册名单，而不是让分组消失', async () => {
+  it('授权信息拿不到（HTTP 非 ok）时抛错：由调用方保留已发布名单，而不是把幻影名单当 live', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 500 })))
-    const models = await new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
-      .fetchModels(startPlanCredential)
-    expect(models.map(model => model.id)).toEqual(FALLBACK_ZCODE_START_PLAN_MODELS.map(model => model.id))
+    await expect(new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
+      .fetchModels(startPlanCredential)).rejects.toThrow('HTTP_500')
+  })
+
+  it('状态 C 的边界：200 但信封 code≠0 或 data.plans 缺失，是「没查到」不是「没有活动」', async () => {
+    // 此前 `?? []` 把这两种形状塌成空名单（B 态），分组被隐藏、用户以为今天
+    // 领不了；与同族 billing/preview 的判定口径对齐：信封出错一律按失败处理。
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 401, msg: '登录态已失效', data: null }), { status: 200 })))
+    await expect(new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
+      .fetchModels(startPlanCredential)).rejects.toThrow('code 401')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: { balances: [] } }), { status: 200 })))
+    await expect(new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
+      .fetchModels(startPlanCredential)).rejects.toThrow('no plans array')
   })
 
   /**
@@ -1042,18 +1055,16 @@ describe('Start Plan 专属通道（额度绝不与 Coding Plan 混用）', () =
     expect(models).toEqual([])
   })
 
-  it('状态 C：查询抛错（网络失败）仍回退已注册名单', async () => {
+  it('状态 C：查询抛错（网络失败）向上抛，由调用方保留已发布名单并重试', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
-    const models = await new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
-      .fetchModels(startPlanCredential)
-    expect(models.map(model => model.id)).toEqual(FALLBACK_ZCODE_START_PLAN_MODELS.map(model => model.id))
+    await expect(new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
+      .fetchModels(startPlanCredential)).rejects.toThrow('network down')
   })
 
-  it('响应体不是 JSON（解析失败）仍回退已注册名单', async () => {
+  it('响应体不是 JSON（解析失败）向上抛，不把解析失败当成成功', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>gateway</html>', { status: 200 })))
-    const models = await new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
-      .fetchModels(startPlanCredential)
-    expect(models.map(model => model.id)).toEqual(FALLBACK_ZCODE_START_PLAN_MODELS.map(model => model.id))
+    await expect(new ZCodeUpstreamClient({ models: FALLBACK_ZCODE_START_PLAN_MODELS })
+      .fetchModels(startPlanCredential)).rejects.toThrow()
   })
 
   it('额度查询失败如实抛错，绝不拿 Coding Plan 的订阅状态冒充', async () => {
@@ -1149,4 +1160,3 @@ describe('Start Plan 专属通道（额度绝不与 Coding Plan 混用）', () =
     })
   })
 })
-
