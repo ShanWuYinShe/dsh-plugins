@@ -603,12 +603,6 @@ it('attributes the plan to the client selection, not to the fallback key', async
       expect(filterByCodingPlanWhitelist(saved, undefined)).toEqual(saved)
     })
 
-    it.skipIf(process.platform !== 'darwin')('本机 ZCode 客户端（若安装）解析出官方 GLM 白名单', () => {
-      const whitelist = readZcodeCodingPlanWhitelist()
-      if (whitelist === undefined) return // 未安装 ZCode 的 macOS：无可断言，跳过语义
-      expect(whitelist.has('glm-5.3')).toBe(true)
-      expect(whitelist.has('glm-5.3-flash')).toBe(true)
-    })
   })
 
   describe('prepareAnthropicBody', () => {

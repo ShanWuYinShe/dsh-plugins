@@ -363,7 +363,9 @@ describe('decryptZCodeEncryptedKey', () => {
 
     it('平台路径与 CLI 发现辅助函数容错', async () => {
       expect(resolveZCodeBin('/non/existent', 'win32')).toBeUndefined()
-      expect(resolveZCodeBin('/non/existent', 'linux')).toBeUndefined()
+      // wsl=false：WSL 开发机上 linux 分支会去探 Windows 宿主的安装（/mnt/c），
+      // 那是另一条链路的职责；这里只验「候选都不存在 → undefined」。
+      expect(resolveZCodeBin('/non/existent', 'linux', false)).toBeUndefined()
       const darwinBin = resolveZCodeBin('/non/existent', 'darwin')
       expect(darwinBin === undefined || typeof darwinBin === 'string').toBe(true)
 

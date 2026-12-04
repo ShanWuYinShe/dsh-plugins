@@ -163,7 +163,14 @@ function runtimeProviderCandidates(home: string): string[] {
 }
 
 /** ZCode 用户数据目录根（各平台与凭据发现同源，见 auth-paths.ts）。 */
-function zcodeHomeCandidates(platform: NodeJS.Platform = process.platform, home: string = homedir(), env: NodeJS.ProcessEnv = process.env): string[] {
+function zcodeHomeCandidates(
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+  // 与 builtinConfigCandidates 的 wsl 参数同源：调用方显式判定（测试 / 组装）
+  // 时不再各自重探一次，否则同一份候选里一半按 WSL、一半按纯 Linux 拼。
+  wsl: boolean = isWsl(platform, env),
+): string[] {
   if (platform === 'darwin') {
     return [...new Set([
       join(home, '.zcode', 'v2'),
@@ -188,12 +195,12 @@ function zcodeHomeCandidates(platform: NodeJS.Platform = process.platform, home:
       join(home, '.config', 'zcode', 'v2'),
       join(home, '.config', '.zcode', 'v2'),
     ]
-    if (!isWsl(platform, env)) return linux
-    const wsl: string[] = []
+    if (!wsl) return linux
+    const wslHomes: string[] = []
     for (const userDir of findWslWindowsUserDirs(env)) {
-      wsl.push(join(userDir, '.zcode', 'v2'), join(userDir, 'AppData', 'Roaming', '.zcode', 'v2'))
+      wslHomes.push(join(userDir, '.zcode', 'v2'), join(userDir, 'AppData', 'Roaming', '.zcode', 'v2'))
     }
-    return [...new Set([...wsl, ...linux])]
+    return [...new Set([...wslHomes, ...linux])]
   }
   return []
 }
@@ -214,7 +221,7 @@ export function builtinConfigCandidates(
   }
   // 运行时热更新缓存优先于安装目录静态副本：GLM-5.4 只在缓存 revision 48 里，
   // 静态副本（4.0.0 发版时 revision 44）没有它（实测 2026-11-23）。
-  const runtime = zcodeHomeCandidates(platform, home, env).flatMap(dir => runtimeProviderCandidates(dir))
+  const runtime = zcodeHomeCandidates(platform, home, env, wsl).flatMap(dir => runtimeProviderCandidates(dir))
   const staticPaths: string[] = []
   if (platform === 'darwin') staticPaths.push(...darwinBuiltinConfigCandidates(home))
   if (platform === 'win32') staticPaths.push(...windowsBuiltinConfigCandidates(home, env))
