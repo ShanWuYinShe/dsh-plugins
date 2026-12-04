@@ -243,15 +243,27 @@ const START_PLAN_CLAIM_PROBE_TIMEOUT_MS = 3_000
    * 那一拍，卸载完成后仍可能有一次落盘。
    */
   const pendingRefreshes = new Set<Promise<void>>()
+  /** 每变体在途刷新计数：定时刷新据此与任何在途刷新去重。 */
+  const inflightByRuntime = new Map<VariantRuntime, number>()
   /** 失败重试定时器：dispose 时清掉，不留插件卸载后的空转（RULE-046）。 */
   const retryTimers = new Set<ReturnType<typeof setTimeout>>()
   /** 卸载信号：目录拉取与（经 probe-service 的）探测共用的取消源。 */
   const shutdown = new AbortController()
 
   function refreshCatalog(runtime: VariantRuntime, reason: string, retriesLeft = CATALOG_REFRESH_RETRIES): void {
+    // 每小时定时刷新是可丢弃的兜底：与任何在途刷新（启动 / 手动 / 重试 / 身份
+    // 变更）重叠时跳过——重叠只会多一次上游请求与落盘，不会多带来任何信息。
+    // 其它入口各有语义（手动刷新要给用户反馈、重试链要前移 fetchedAt），不去重。
+    if (reason === 'scheduled refresh' && (inflightByRuntime.get(runtime) ?? 0) > 0) return
     const refresh = runRefresh(runtime, reason, retriesLeft)
+    inflightByRuntime.set(runtime, (inflightByRuntime.get(runtime) ?? 0) + 1)
     pendingRefreshes.add(refresh)
-    void refresh.finally(() => { pendingRefreshes.delete(refresh) })
+    void refresh.finally(() => {
+      pendingRefreshes.delete(refresh)
+      const left = (inflightByRuntime.get(runtime) ?? 1) - 1
+      if (left <= 0) inflightByRuntime.delete(runtime)
+      else inflightByRuntime.set(runtime, left)
+    })
   }
 
   /** 从上游拉一次模型目录并写入 catalog；启动、配置变更、身份核对共用。

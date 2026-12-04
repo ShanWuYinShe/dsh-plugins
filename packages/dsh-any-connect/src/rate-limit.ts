@@ -531,6 +531,10 @@ function resetEpochFromParts(
 
 /** 读正文时刻后面的显式时区偏移（分钟）；没有则 undefined。 */
 function offsetAfter(text: string): number | undefined {
+  // ISO 的 Z、裸 UTC / GMT（不带偏移）= 零偏移。此前不认 Z，UTC 时刻会被当成
+  // 省略时区的壁钟按 UTC+8 反解，恢复时刻凭空早 8 小时。带偏移的 UTC+8 /
+  // GMT-5 不走这里（后面的 `${offset}\` 读法才是它们的口径）。
+  if (/^\s*\(?\s*(?:Z|UTC|GMT)\b(?![+\-]?\d)/iu.test(text)) return 0
   const utc = RESET_UTC_OFFSET.exec(text)
   if (utc !== null) {
     const sign = utc[1] === '-' ? -1 : 1

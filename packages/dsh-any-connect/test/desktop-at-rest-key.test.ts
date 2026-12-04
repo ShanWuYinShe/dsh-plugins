@@ -62,6 +62,21 @@ describe('WorkBuddyAtRestKeyProvider.protectorKeyFor', () => {
     expect(key.equals(KEY)).toBe(true)
   })
 
+  it('helper 失败后负缓存：窗口内不再重新 spawn，窗口过后再试', async () => {
+    // 此前失败不缓存：helper 起不来/超时后，每次 resolve()/status() 都再 spawn
+    // 一次 Electron 并等满超时——坏环境下每条请求先挂 10s 再失败。
+    const source = vi.fn(async () => { throw new Error('helper timed out') })
+    const cached = providerWith({ source, failureCacheMs: 60_000 })
+    await expect(cached.protectorKeyFor([KEY_ID])).rejects.toThrow('helper timed out')
+    await expect(cached.protectorKeyFor([KEY_ID])).rejects.toThrow('helper timed out')
+    expect(source, '窗口内第二次不应再 spawn').toHaveBeenCalledTimes(1)
+
+    const uncached = providerWith({ source, failureCacheMs: 0 })
+    await expect(uncached.protectorKeyFor([KEY_ID])).rejects.toThrow('helper timed out')
+    await expect(uncached.protectorKeyFor([KEY_ID])).rejects.toThrow('helper timed out')
+    expect(source, '窗口为 0 时每次都重试').toHaveBeenCalledTimes(3)
+  })
+
   it('keyId 与请求不匹配时报错（凭据由另一个安装密封）', async () => {
     await expect(providerWith({ source: async () => PAYLOAD }).protectorKeyFor(['deadbeefdeadbeef']))
       .rejects.toThrow(/different WorkBuddy installation/)
@@ -90,13 +105,13 @@ describe('WorkBuddyAtRestKeyProvider.protectorKeyFor', () => {
     expect(a.equals(b)).toBe(true)
   })
 
-  it('解析失败后可重试（不缓存失败）', async () => {
+  it('解析失败后（负缓存窗口过后）可重试，成功即清除失败态', async () => {
     let attempt = 0
     const source = vi.fn(async () => {
       attempt += 1
       return attempt === 1 ? 'broken' : PAYLOAD
     })
-    const provider = providerWith({ source })
+    const provider = providerWith({ source, failureCacheMs: 0 })
     await expect(provider.protectorKeyFor([KEY_ID])).rejects.toThrow(/unusable at-rest payload/)
     expect((await provider.protectorKeyFor([KEY_ID])).equals(KEY)).toBe(true)
   })
