@@ -151,6 +151,25 @@ describe('入口组装：settings / storageDomain 注入与卸载', () => {
     await vi.waitFor(() => { expect(loggerError, '域失败必须可见').toHaveBeenCalled() }, { timeout: 5_000 })
     expect(String(loggerError.mock.calls[0]?.[0])).toContain('state domain unavailable')
   })
+
+  it('open 落定时插件已卸载：关闭域，而不是把域名遗留给下一次重载', async () => {
+    // 重载窗口：dispose 发生在 open 落定之前。此前续体不核对 stopped 就
+    // ctx.effect → INACTIVE_EFFECT 被 catch 吞成「domain unavailable」，而
+    // domain.close() 永不执行——域名保持 reserved，新实例 open 直接 already-open，
+    // 整条生命周期退化到文件回落直到宿主重启。
+    let release: ((domain: unknown) => void) | undefined
+    const { ctx, domainClose, loggerError } = await composePlugin({
+      storageDomainOpen: () => new Promise(resolve => { release = resolve }),
+    })
+    await ctx.fiber.dispose()
+    context = undefined
+    release?.({
+      table: () => ({ get: () => undefined, put: async () => {}, delete: async () => {} }),
+      close: domainClose,
+    })
+    await vi.waitFor(() => { expect(domainClose, '已卸载时 open 落定必须关域').toHaveBeenCalledTimes(1) }, { timeout: 5_000 })
+    expect(loggerError, '这不是域失败，不该记 error').not.toHaveBeenCalled()
+  })
 })
 
 describe('变体运行时：探针控制动作与状态路由读数', () => {

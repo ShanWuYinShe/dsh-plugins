@@ -125,6 +125,15 @@ export function apply(ctx: Context, config: Config): void {
   ctx.inject(['storageDomain'], child => {
     void (async () => {
       const domain = await child.storageDomain.open(anyConnectDomain)
+      // open 落定时插件可能已经卸载（重载窗口）：此时再 ctx.effect 会抛
+      // INACTIVE_EFFECT 被下面的 catch 吞成「domain unavailable」，而
+      // domain.close() 永不执行——域名保持 reserved，重载后的新实例 open
+      // 直接 already-open，整条生命周期退化到文件回落直到宿主重启。
+      // 所以：已停就先关域再返回，不再往已卸载的插件上挂东西。
+      if (variants.isStopped()) {
+        await domain.close()
+        return
+      }
       const state = domainStateStore(domain)
       variants.setState(state)
       // 今日消耗台账（credit-ledger.ts）与凭据副本同域（ledger 表）：域就绪即

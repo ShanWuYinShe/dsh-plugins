@@ -30,16 +30,30 @@ export interface ChildProcessTracker {
   dispose(): Promise<void>
 }
 
-export function createChildProcessTracker(): ChildProcessTracker {
+/** SIGTERM 后的宽限：helper 正常毫秒级退出；迟滞或忽略 SIGTERM 的进程升级为 SIGKILL。 */
+const DEFAULT_KILL_GRACE_MS = 2_000
+
+export function createChildProcessTracker(options: { killGraceMs?: number } = {}): ChildProcessTracker {
+  const killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS
   /** child → 它的 close promise（登记时即建立，避免「先退出后挂监听」的竞态）。 */
   const live = new Map<ChildProcess, Promise<void>>()
   let disposed = false
 
+  /**
+   * 先 SIGTERM；宽限期内没退出就 SIGKILL。只发 SIGTERM 时，忽略该信号的
+   * helper（Electron）会让 dispose 永不落定（RULE-045 的 quiescence 等不到）。
+   */
+  function terminate(child: ChildProcess): void {
+    if (child.exitCode !== null || child.signalCode !== null) return
+    child.kill()
+    const escalate = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    }, killGraceMs)
+    escalate.unref()
+    child.once('close', () => clearTimeout(escalate))
+  }
+
   function track(child: ChildProcess): void {
-    if (disposed) {
-      child.kill()
-      return
-    }
     if (live.has(child)) return
     const closed = new Promise<void>(resolve => {
       child.once('close', () => {
@@ -48,6 +62,9 @@ export function createChildProcessTracker(): ChildProcessTracker {
       })
     })
     live.set(child, closed)
+    // dispose 之后才登记的子进程：立即回收，但仍登记进 live——再次 dispose
+    // 时能等到它真的退出（此前只 kill 不等）。
+    if (disposed) terminate(child)
   }
 
   async function dispose(): Promise<void> {
@@ -57,9 +74,7 @@ export function createChildProcessTracker(): ChildProcessTracker {
     }
     disposed = true
     const pending = [...live.entries()]
-    for (const [child] of pending) {
-      if (child.exitCode === null && child.signalCode === null) child.kill()
-    }
+    for (const [child] of pending) terminate(child)
     await Promise.allSettled(pending.map(([, closed]) => closed))
   }
 

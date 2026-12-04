@@ -117,7 +117,7 @@ describe('RateLimitBox：逐模型展示', () => {
     // 台账键是 provider+model+policy；此前 key 只取 model，同模型两条策略会
     // 产生重复 key，控制台报错且框可能错位不更新。
     const now = 1_000_000
-    const errors: unknown[] = []
+    const errors: unknown[][] = []
     const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { errors.push(args) })
     try {
       const text = render([

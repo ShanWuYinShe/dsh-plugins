@@ -53,6 +53,8 @@ export interface VariantRuntimeSet {
   setLedger(ledger: CreditLedger): void
   /** 启动两条定时器与适配器注册（shim 就绪后逐个注册）。 */
   start(): void
+  /** 插件是否已进入卸载流程（index.ts 的状态域 open 落定后要核对）。 */
+  isStopped(): boolean
   /** 卸载：停定时器、关 shim、清心跳。返回 Promise，宿主会等它落定。 */
   dispose(): Promise<void>
 }
@@ -406,5 +408,5 @@ export function createVariantRuntimeSet(deps: {
     for (const runtime of runtimes) runtime.ledger = ledger
   }
 
-  return { runtimes, applyConfiguredAuthFiles, setState, setLedger, start, dispose, rateLimits }
+  return { runtimes, applyConfiguredAuthFiles, setState, setLedger, start, isStopped: () => stopped, dispose, rateLimits }
 }
