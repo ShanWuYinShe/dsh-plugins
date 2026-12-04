@@ -106,7 +106,6 @@ async function mountCard(status: SignedIn, overrides: {
         open: true,
         onToggle: () => {},
         fetchStatus: overrides.fetchStatus ?? (async () => status as WorkBuddyWebStatus),
-        applyStatus: () => {},
       },
     }))
     await vi.advanceTimersByTimeAsync(0)
@@ -198,6 +197,52 @@ describe('useVariantCard 动作与定时器', () => {
     // 没有任何 React 警告或异常即通过；这里再显式确认 hook 未被复活。
     expect(container.textContent).toBe('')
   })
+
+  it('控制请求挂起：到 REFRESH_TIMEOUT_MS 即超时，busy 解锁并提示，不永久锁死整卡', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: { method?: string; signal?: AbortSignal }) => {
+      if (init?.method === 'POST') {
+        // 永不落定的 POST：只在 signal 中止时拒绝，模拟卡死的控制端点。
+        return await new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')) })
+        })
+      }
+      return new Response(JSON.stringify(signedIn()), { status: 200 })
+    }))
+    await mountCard(signedIn())
+    let pending!: Promise<void>
+    await act(async () => { pending = api!.refreshWithCatalog(); await vi.advanceTimersByTimeAsync(0) })
+    expect(api!.busy).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); await pending; await vi.advanceTimersByTimeAsync(0) })
+    expect(api!.busy).toBe(false)
+    expect(api!.notice).toContain(zh.requestTimeout)
+  })
+
+  it('重入守卫：动作进行中再点，不并发第二个控制请求', async () => {
+    let release!: () => void
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST') {
+        const action = JSON.parse(init.body ?? '{}') as { action?: string; modelId?: string }
+        controlCalls.push(action.modelId === undefined ? String(action.action) : `${action.action}:${action.modelId}`)
+        await new Promise<void>(resolve => { release = resolve })
+        return new Response(JSON.stringify({ state: 'ok' }), { status: 200 })
+      }
+      return new Response(JSON.stringify(signedIn()), { status: 200 })
+    }))
+    // 目录落定轮询要看到一个更新的 fetchedAt 才停：fetchStatus 回 fetchedAt=2。
+    await mountCard(signedIn(), { fetchStatus: async () => signedIn({ catalog: { source: 'live', fetchedAt: 2 } }) })
+    let first!: Promise<void>
+    let second!: Promise<void>
+    await act(async () => {
+      first = api!.refreshWithCatalog()
+      second = api!.deleteModel('m1')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    // 第二个动作在 busy 期间被拒绝：只有第一个控制请求发出。
+    expect(controlCalls).toEqual(['refresh'])
+    await act(async () => { release(); await first; await second; await vi.advanceTimersByTimeAsync(0) })
+    expect(controlCalls).toEqual(['refresh'])
+    expect(api!.busy).toBe(false)
+  })
 })
 
 /** useVariantsPage 的 harness：暴露轮询/重试/展开动作。 */
@@ -206,6 +251,7 @@ interface PageApi {
   retryOne(variant: WorkBuddyCardVariant): void
   toggleOpen(id: string): void
   fetchOne(variant: WorkBuddyCardVariant, signal?: AbortSignal): Promise<WorkBuddyWebStatus>
+  fetchForCard(variant: WorkBuddyCardVariant, signal?: AbortSignal): Promise<WorkBuddyWebStatus>
   applyOne(id: string, next: CardStatus): void
   openIds: ReadonlySet<string>
 }
@@ -279,5 +325,42 @@ describe('useVariantsPage 轮询与可见性', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     await flush()
     expect(fetches, '恢复可见应立即刷新').toBeGreaterThan(before)
+  })
+
+  it('卡片侧取数与页面轮询共用请求纪元：先发后到的旧文档不覆盖新文档', async () => {
+    // 此前卡片拿到的是裸 fetchOne + 无条件 applyStatus：60s 轮询在途时点刷新，
+    // 旧轮询响应后到即把新文档覆盖回去，最长挂 60s。
+    const first = CARD_VARIANTS[0]!
+    let pathCalls = 0
+    let releaseSlow: ((value: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      if (String(input) !== first.statusPath) {
+        return new Response(JSON.stringify({ status: 'signed-out' }), { status: 200 })
+      }
+      pathCalls += 1
+      if (pathCalls === 2) {
+        // 卡片侧这次取数很慢，直到测试放行。
+        return await new Promise<Response>(resolve => { releaseSlow = resolve })
+      }
+      return new Response(JSON.stringify({ status: 'signed-out', reason: pathCalls === 1 ? 'mount' : 'poll-new' }), { status: 200 })
+    }))
+    await act(async () => { root.render(createElement(PageHarness)) })
+    await flush()
+    expect(pageApi!.statuses[first.id]).toEqual({ status: 'signed-out', reason: 'mount' })
+
+    // 卡片侧先发（慢），页面轮询后发（快）：轮询文档先落地。
+    let slow!: Promise<WorkBuddyWebStatus>
+    await act(async () => { slow = pageApi!.fetchForCard(first); await vi.advanceTimersByTimeAsync(0) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS) })
+    await flush()
+    expect(pageApi!.statuses[first.id]).toEqual({ status: 'signed-out', reason: 'poll-new' })
+
+    // 旧文档后到：不得覆盖。
+    await act(async () => {
+      releaseSlow?.(new Response(JSON.stringify({ status: 'signed-out', reason: 'card-stale' }), { status: 200 }))
+      await slow
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(pageApi!.statuses[first.id]).toEqual({ status: 'signed-out', reason: 'poll-new' })
   })
 })

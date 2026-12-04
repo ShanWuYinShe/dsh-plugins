@@ -33,9 +33,8 @@ export function VariantCard(props: {
   status: Extract<CardStatus, { status: 'signed-in' }>
   open: boolean
   onToggle: () => void
-  /** Re-read this variant's status document (caller owns state updates). */
+  /** Re-read this variant's status document (caller owns state updates and the request epoch). */
   fetchStatus: (signal?: AbortSignal) => Promise<WorkBuddyWebStatus>
-  applyStatus: (next: CardStatus) => void
 }): React.ReactNode {
   const card: VariantCardView = useVariantCard(props)
   const { t, variant, status, open, onToggle, notice, view } = card

@@ -30,13 +30,15 @@ import { formatTokens, modelBadgeLabel } from './config-format.js'
  * `<table>`, so tabular figures line up perfectly. Even-indexed rows get a
  * subtle background for visual grouping.
  */
-export function ModelRow({ row, efforts, t, even, onRefresh, onDelete, onRestore }: {
+export function ModelRow({ row, efforts, t, even, busy, onRefresh, onDelete, onRestore }: {
   row: WorkBuddyWebModelRow
   /** The effort levels the model accepts: declared, or automatically detected. */
   efforts: readonly string[] | undefined
   t: WorkBuddyConfigPageInjected['t']
   /** Whether this is an even-indexed row (for zebra striping). */
   even: boolean
+  /** 卡片动作进行中：行内按钮同步禁用，避免与在途动作并发。 */
+  busy?: boolean
   /** 卡片级刷新动作：「价格未知」行就地给一个刷新入口，提示与动作不脱节。 */
   onRefresh?: () => void
   /** 删除/排除模型动作（可见列表用）。 */
@@ -67,7 +69,7 @@ export function ModelRow({ row, efforts, t, even, onRefresh, onDelete, onRestore
       <td style={metaCellStyle}>
         {row.free === true ? null : row.rateUnknown === true || row.credits === undefined
           ? <>{t('rateUnknown')}{onRefresh !== undefined
-              ? <button type="button" className="wb-btn" style={{ ...buttonStyle, marginLeft: 6, minHeight: 20, padding: '1px 8px', fontSize: 11, lineHeight: '16px' }} onClick={onRefresh}>{t('refresh')}</button>
+              ? <button type="button" className="wb-btn" disabled={busy} style={{ ...buttonStyle, marginLeft: 6, minHeight: 20, padding: '1px 8px', fontSize: 11, lineHeight: '16px' }} onClick={onRefresh}>{t('refresh')}</button>
               : null}</>
           : row.credits}
       </td>
@@ -87,6 +89,7 @@ export function ModelRow({ row, efforts, t, even, onRefresh, onDelete, onRestore
             type="button"
             className="wb-btn"
             style={deleteButtonStyle}
+            disabled={busy}
             title={t('deleteModel')}
             onClick={() => onDelete(row.id)}
           >
@@ -96,9 +99,10 @@ export function ModelRow({ row, efforts, t, even, onRefresh, onDelete, onRestore
         {onRestore !== undefined ? (
           <button
             type="button"
-            className="wb-btn"
-            style={restoreButtonStyle}
-            title={t('restoreModelHint')}
+          className="wb-btn"
+          style={restoreButtonStyle}
+          disabled={busy}
+          title={t('restoreModelHint')}
             onClick={() => onRestore(row.id)}
           >
             {t('restoreModel')}

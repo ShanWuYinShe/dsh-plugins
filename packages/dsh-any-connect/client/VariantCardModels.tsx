@@ -43,6 +43,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
+                className="wb-btn"
                 style={summaryToggleStyle}
                 aria-expanded={modelsOpen}
                 onClick={() => { setModelsOpen(!modelsOpen) }}
@@ -104,6 +105,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                         t={t}
                         efforts={effortsOf(row)}
                         even={i % 2 === 1}
+                        busy={busy}
                         onRefresh={() => { void refreshWithCatalog() }}
                         onDelete={modelId => { void deleteModel(modelId) }}
                       />
@@ -121,6 +123,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
               <div style={{ ...summaryHeadStyle, gap: 8 }}>
                 <button
                   type="button"
+                  className="wb-btn"
                   style={summaryToggleStyle}
                   aria-expanded={excludedOpen}
                   onClick={() => { setExcludedOpen(!excludedOpen) }}
@@ -150,6 +153,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                           t={t}
                           efforts={effortsOf(row)}
                           even={i % 2 === 1}
+                          busy={busy}
                           onRestore={modelId => { void restoreModel(modelId) }}
                         />
                       ))}
