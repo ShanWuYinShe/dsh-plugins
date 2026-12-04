@@ -185,10 +185,15 @@ Host 一发浏览器就收到（取证见 `catalog-refresh.ts` 的 `notifyCatalo
 未登录/区域错配保持隐藏。回归测试 `test/catalog-prime.test.ts`。NO_ADAPTER 面孔窗口是 loopback 绑定的毫秒级，遇到等一秒重发即可。
 会话日志取证命令（zstd 解压后看 `llm/retry` / `turn/end` / `step/start/end` 时间轴）见 `references/model-catalog.md`。
 
-## 六、额度展示：三处齐改与 pill 的三个坑
+## 六、额度与费率展示：四处齐改与 pill 的三个坑
 
-- **展示面有三处——额度 pill、配置页变体卡片、CLI——修展示层 bug 必须三处一起排查改齐**：只改 pill 与 CLI 时，
+- **展示面有四处——额度 pill、配置页变体卡片、CLI、宿主模型选择器——修展示层 bug 必须四处一起排查改齐**：只改 pill 与 CLI 时，
   卡片仍会"取第一个有余额的池"，某模型额度在页面上像不存在。
+- **宿主模型选择器一行同时渲染 `name` 与 `badge`**（`dsh-client-ui-model-selection`：trigger 徽标在名前、菜单/选项徽标在名后），
+  同一份计费事实只能放一处：费率只拼 `name` 后缀（`GLM-5.2 · x0.79`，`/model` 弹窗只读 `name`），`badge` 只留模型名
+  表达不了的本地化文案（免费 `Free`/`免费`、上游促销 `150% 额度`/`夜间折扣`）。纯费率再给中性徽标会在同一行出现两遍
+  （`Auto · x0.15 x0.15`），回归由 `test/adapter-badge.test.ts` 与 `test/settings-integration.test.ts` 锁住
+  （纯倍率 `badge === undefined`、免费/促销仍有 badge）。
 - **Coding Plan 的「5 小时 / 7 天」窗口**来自 `GET https://bigmodel.cn/api/monitor/usage/quota/limit`
   （Bearer 必须是 coding-plan 的 **api-key**；拿 `zcodejwttoken` 会 `401 令牌已过期或验证不正确`）：
   `limits[]` 里 `unit` 3 = 小时 / 6 = 周 / 5 = 月；`TOKENS_LIMIT` 的 `percentage` 是**已用**百分比（报剩余要 `100 - percentage`）；
@@ -270,8 +275,11 @@ curl -sS "http://127.0.0.1:8932/plugins/dsh-any-connect/zcode-sp/status" -H "Hos
 
 - 验证"客户端选了 start-plan"：把真实 `credentials.json` 复制到临时目录，旁边放一份 `setting.json`
   （`providerFamilyConnectionSelections.bigmodel.kind = start-plan`），用 `ZCODE_AUTH_FILE` 指过去；**不要改用户真实的 `~/.zcode/v2/setting.json`**。
-- 浏览器侧用 `~/.local/bin/agent-browser`（全路径，PATH 顺序不保证）。受限会话对该命令申请 `danger-full-access` 提权原生启动
-  （wrapper 不注入 `--no-sandbox`、不重定向目录，靠硬失败引导提权）；`SingletonLock: File exists` 时按报错里的实际 profile 路径删 `Singleton*` 再开。
+- 浏览器侧用 `~/.agents/bin/agent-browser` 全路径（PATH 顺序不保证；`~/.bun/bin/agent-browser` 是指向底层二进制的 symlink，
+  绕过会话隔离与静默注入的 wrapper，不要用它；`~/.local/bin` 在本机可能没有入口）。受限会话对该命令申请 `danger-full-access`
+  提权原生启动（wrapper 不注入 `--no-sandbox`、不重定向目录，靠硬失败引导提权）；`SingletonLock: File exists` 时按报错里的实际 profile 路径删 `Singleton*` 再开。
+- **新 `DSH_HOME` 首次打开 Web 端看不到模型选择器**：composer 停在「Choose workspace to start」，先用目录选择器把仓库目录
+  加为 workspace 并选中，`Select model` 才出现；改前/改后截图必须同一实例、同一视口、同一模型目录。
 - **变体 id 与路由前缀不同**：注册/查询键是 `zcode-start-plan`，status 路由前缀是 `zcode-sp`；对 provider-usage 的 usage 路由用错键会得到
   `queried: false`，看似注册失败实为查错名字。
 - **空名单排查的决定性手法是进程内探针**：status 只给聚合结果（live/empty/fetchedAt），分不清"上游真的没活动"与"那次拉取抽风"——
