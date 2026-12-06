@@ -1,3 +1,13 @@
+## 0.4.37-alpha.3 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * 宿主 alpha.4 的沙盒面以加法为主（新增 `remoteSandboxPolicy`、escalation 文案带执行环境），本插件使用的 `SandboxExecutionPolicy` / `canonicalPath` / `writableRoots` 契约未变；
+  * Typert 工件按新宿主契约重新生成；0.2.3-alpha.4 隔离实例验证设置卡片读取与保存链路正常（保存后写入 profile `cordis.patch.yml`），控制台与宿主日志零报错。
+
 ## 0.4.37-alpha.2 (2026-11-30)
 
 ### 优化

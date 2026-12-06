@@ -1,3 +1,15 @@
+## 0.5.8-alpha.5 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * `@earendil-works/pi-ai` 随宿主升到 1.8.0（声明 range 改为 `^1.8.0`，与宿主 `dsh-llm-pi-ai` 共用同一实例，无重复副本）；
+  * 宿主把浏览器模型目录的类型面迁到新增的 `@deepseek-ai/dsh-api-settings-controller`（`dsh-api-session-controller` 的 `modelCatalog`、`dsh-api-remotes/client` 的 `ModelCatalog` 移除），本插件只向 LLM registry 注册 provider、由宿主构建目录，无需改动；
+  * bin 自包含闭包随宿主升级（cordis / cosmokit / schemastery alpha.3、`dsh-*` alpha.4），`THIRD_PARTY_NOTICES.md` 同步；
+  * 0.2.3-alpha.4 隔离实例（全新 `DSH_HOME`、web profile、本地 link 安装）验证：插件卡片与配置页渲染正常（WorkBuddy 变体卡加载 18 个模型）、模型选择器显示 WorkBuddy / ZCode 分组与倍率徽标、真实会话请求与回复正常，控制台与宿主日志零报错。
+
 ## 0.5.8-alpha.4 (2026-11-30)
 
 ### 优化
