@@ -7,6 +7,43 @@
     "latest": "0.3.40"
   },
   "versions": {
+    "0.3.41-alpha.3": {
+      "name": "@chaoset/session-archive",
+      "version": "0.3.41-alpha.3",
+      "description": "DSH plugin: browse archived sessions, inspect their content, batch-restore or permanently delete them with multi-select",
+      "license": "MIT",
+      "engines": {
+        "dsh": ">=0.2.3-alpha.2 <0.2.4-0",
+        "node": "^24.22.3 || >=26.13.1"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/session-archive#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/session-archive"
+      },
+      "keywords": [],
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-ui-renderer",
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-api-remotes",
+            "@deepseek-ai/dsh-api-workspace-controller",
+            "@deepseek-ai/dsh-api-session-controller"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/session-archive-v0.3.41-alpha.3/chaoset-session-archive-0.3.41-alpha.3.tgz",
+        "integrity": "sha512-fpGjn8O730E3I0t1xIo9UUHnjizoXTMXHuZ5zJHGtKDHrRiQa5GCQ2vKf7wpBIORYPfXBcQPqeXL6UNxpLIPyg==",
+        "shasum": "241121d559aa5ff3e83f7ea4da4ed23a1918f89e"
+      }
+    },
     "0.3.41-alpha.2": {
       "name": "@chaoset/session-archive",
       "version": "0.3.41-alpha.2",
@@ -1842,6 +1879,7 @@
     }
   },
   "time": {
+    "0.3.41-alpha.3": "2026-12-06T16:36:29.000Z",
     "0.3.41-alpha.2": "2026-11-30T05:07:50.000Z",
     "0.3.41-alpha.1": "2026-11-22T12:02:32.000Z",
     "0.3.41-alpha.0": "2026-11-22T11:08:16.000Z",
