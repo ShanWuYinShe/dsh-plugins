@@ -1,3 +1,13 @@
+## 0.3.41-alpha.3 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * 宿主的 `dsh-session` 内部模块重整（`preparation` / `request-header` / `tool-history` 移除，新增 `session` / `store`）、`dsh-api-session-controller` 移除 `fileReferences` 远程命名空间与 `dsh-file-reference` 依赖，均非本插件使用的面；
+  * 0.2.3-alpha.4 隔离实例验证：侧边栏「归档」入口与归档面板空态正常渲染，控制台与宿主日志零报错。
+
 ## 0.3.41-alpha.2 (2026-11-30)
 
 ### 优化

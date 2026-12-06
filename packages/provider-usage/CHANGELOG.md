@@ -1,3 +1,13 @@
+## 0.3.5-alpha.3 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * 宿主把模型目录类型移到新增的 `@deepseek-ai/dsh-api-settings-controller`，本插件的额度 pill 通过 `ModelDirectory` 标准 keyed hook 取数、不引用这些类型，无需改动；
+  * 0.2.3-alpha.4 隔离实例验证：真实会话中输入区底栏额度 pill 正常显示（`300 credits 剩余 +1`），控制台与宿主日志零报错。
+
 ## 0.3.5-alpha.2 (2026-11-30)
 
 ### 优化
