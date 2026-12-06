@@ -7,6 +7,43 @@
     "latest": "0.3.4"
   },
   "versions": {
+    "0.3.5-alpha.3": {
+      "name": "@chaoset/provider-usage",
+      "version": "0.3.5-alpha.3",
+      "description": "DSH plugin: show the current LLM provider's remaining quota in the composer dock — a generic querier registry any provider plugin can extend",
+      "license": "MIT",
+      "engines": {
+        "node": "^24.22.3 || >=26.13.1",
+        "dsh": ">=0.2.3-alpha.2 <0.2.4-0"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/provider-usage#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/provider-usage"
+      },
+      "keywords": [],
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-client-resources",
+            "@deepseek-ai/dsh-client-ui-conversation",
+            "@deepseek-ai/dsh-client-ui-renderer",
+            "@deepseek-ai/dsh-client-ui-model-selection"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/provider-usage-v0.3.5-alpha.3/chaoset-provider-usage-0.3.5-alpha.3.tgz",
+        "integrity": "sha512-aKodSAmMiUl0XCuculBjYJ+os8/AKu08fhw4wyZbbzcRfxD0ymfZbL4mYKmTUA35ITyvD1GJt4UM3hzGMqczdQ==",
+        "shasum": "86d22edc2997f236693591284b8e13eb6510f9f2"
+      }
+    },
     "0.3.5-alpha.2": {
       "name": "@chaoset/provider-usage",
       "version": "0.3.5-alpha.2",
@@ -1845,6 +1882,7 @@
     }
   },
   "time": {
+    "0.3.5-alpha.3": "2026-12-06T16:29:01.000Z",
     "0.3.5-alpha.2": "2026-11-30T04:58:46.000Z",
     "0.3.5-alpha.1": "2026-11-22T11:56:10.000Z",
     "0.3.5-alpha.0": "2026-11-22T11:00:41.000Z",
