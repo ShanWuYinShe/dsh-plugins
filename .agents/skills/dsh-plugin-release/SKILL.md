@@ -27,10 +27,10 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
   发布。唯一例外是稳定线紧急热修（需明确指示，且修完必须把改动带回 alpha）；main 的 `publish.yml` 走
   GitHub Release 流水：热修开 PR 合入 main → CI 全绿 → 打 tag，由该流水产出 Release。
   收敛时随整条线一次搬过去，详见 RELEASING.md「跨分支同步」。
-- **待命期原则（无新 alpha 线时：开发在 main，不创建/维护 alpha）**：上一条线终结、DSH
+- **待命期原则（目标分支 main，不创建/维护 alpha）**：上一条线终结、DSH
   尚无更高基础号的新 alpha 线时（`bun run dsh-status` 报告「进行中预发布线: 无」），
   **无需创建 `alpha` 分支，也不用更新 `alpha` 分支**；仓库保持单主干 `main` 运转。
-  **此时日常功能演进与 bug 修复一律在 `main` 推进，使用纯 semver 版本号（如 `0.4.1`），
+  **此时日常功能演进与 bug 修复以 `main` 为目标分支，仍走工作分支 + PR 合入，不在主检出直接提交；使用纯 semver 版本号（如 `0.4.1`），
   发布正式 Release**。直到 DSH 发布更高基础号的新 alpha 线时，才从最新 `main` 创建 `alpha` 分支。
 - 依赖 range、`bun.lock` 只在所属分支重建，不跨分支搬运。
 

@@ -60,7 +60,7 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
 
 1. **待命期**（`dsh-status` 报告「进行中预发布线: 无」）：
    - **无需创建 `alpha` 分支，也不用更新 `alpha` 分支**；仓库保持单主干 **`main`** 运行。
-   - **日常功能与修复**：一律直接在 **`main`** 推进，版本号为**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
+   - **日常功能与修复**：目标分支为 **`main`**；改动仍从 `main` 拉工作分支（worktree 隔离）→ 推远程 → 开 PR → CI 全绿后 rebase 合入，不在主检出直接提交。版本号为**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
 2. **活跃期**（`dsh-status` 报告存在高于稳定 rc 的新 `-alpha` 线）：
    - **创建/进入分支**：若 `alpha` 分支未创建，从最新 **`main`** 用 worktree 创建 `alpha` 分支（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`）；进入该工作树后 `bun install`（依赖与构建产物按工作树各自安装），再执行 `bun run adapt <新线版本>` 开始跟进。
    - **功能与修复**：一律落在 **`alpha`**，版本号为 `-alpha.N`（进 rc 后换 `-rc.N`），发 prerelease Release。

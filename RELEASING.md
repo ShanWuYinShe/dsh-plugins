@@ -151,7 +151,7 @@ DSH 0.1.6-alpha 新增的原生「设置 → 已归档会话」页（0.1.5 稳�
   从旧 main 分叉、缺一次稳定线修复），此时 baseline 只能靠人工同步补内容，
   属流程违规，应尽快按「双线生命周期」第 1 步重建。
 
-### 待命期原则（无新 alpha 线时：开发在 main，无需创建/维护 alpha 分支）
+### 待命期原则（无新 alpha 线时：目标分支 main，无需创建/维护 alpha 分支）
 
 当上一条 alpha 线已收敛（发完最新 rc），而 DSH **尚无更高基础号的新 alpha 线**时（`bun run dsh-status` 报告「进行中预发布线: 无」），处于**待命期**：
 1. **仓库不保留 alpha 分支**：收敛合入 main 并发布后，删除本地与远程 alpha 分支；在 DSH 发布新 alpha 线之前，**无需创建 `alpha` 分支，也不用更新 `alpha` 分支**；
@@ -440,8 +440,8 @@ main** 重新拉一条 alpha 分支来适配它；该线发完最新 rc（即其
 
 1. **待命期（无 alpha 分支）**：上一条线已终结，DSH 尚无新预发布线。仓库保持
    单主干 `main` 运转，**无需创建 `alpha` 分支，也不用更新 `alpha` 分支**。日常
-   功能与 bug 修复一律直接在 `main` 推进，版本号为纯 semver 正式版，打 tag
-   发布正式 Release。
+   功能与 bug 修复以 `main` 为目标分支，从 `main` 拉工作分支、开 PR 合入；不在
+   主检出直接提交。版本号为纯 semver 正式版，打 tag 发布正式 Release。
 2. **DSH 出新高基础号的 alpha 线（从最新 main 分叉创建 alpha）**：当 `bun run dsh-status`
    检测到 DSH npm 上出现更高基础号的新 alpha 线（如 `0.1.3-alpha.0`）时，
    **才从当下的最新 main 分叉创建 alpha 分支**：
