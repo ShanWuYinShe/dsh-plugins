@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-release
-description: DSH 插件双分支发布体系。触发：发版、升版本号、写 CHANGELOG、推 main 或 alpha、逐个推 tag 发版、合 alpha 回 main、查发布门禁规则时加载。分支与版本号权威约定见 RELEASING.md。
+description: DSH 插件双分支发布体系。触发：发版、升版本号、写 CHANGELOG、开 PR 合入 main 或 alpha、逐个推 tag 发版、合 alpha 回 main、查发布门禁规则时加载。分支与版本号权威约定见 RELEASING.md。
 ---
 
 # 插件发布：分支、纪律与版本
@@ -15,8 +15,8 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
   prerelease 标记由版本后缀自动决定）。**alpha 是按需创建、用完即弃的适配线**，每轮生命周期固定四步：**DSH 出新 alpha 线时从最新
   main 分叉创建 → 迭代若干提交 → 压缩成单个提交合回 main 并发布 → 远程与本地彻底删除
   alpha**。待命期仓库不创建也不维护 alpha 分支。起点永远是当下的 main，因此 alpha 恒为
-  main 的后代（基线自动继承稳定线成果，不靠人工搬运），收敛时 `merge
-  --ff-only` 必然可行。详见 RELEASING.md「双线生命周期」。
+  main 的后代（基线自动继承稳定线成果，不靠人工搬运）；收敛时以 PR 合回 main
+  （`gh pr merge --rebase`，保持线性历史），本地用 `git fetch --prune && git pull --ff-only` 同步。详见 RELEASING.md「双线生命周期」。
 - **功能收敛原则（alpha 只进不出）**：活跃 alpha 线期间，功能开发与修复一律
   落在 alpha，**不往 main 搬**——两分支此时有功能差异是预期的，不是漂移。只有
   dsh 该线发完最新 rc（**rc 即 dsh 的正式版**，dsh 从不发无后缀纯 X.Y.Z）之后，
@@ -25,7 +25,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
 - **main 搁置**：只要 dsh 有进行中的 alpha 线，**一切改动都落在 alpha**——源码、
   文档、`scripts/`、workflows、根配置一律不往 main 搬，main 停在原地不开发不
   发布。唯一例外是稳定线紧急热修（需明确指示，且修完必须把改动带回 alpha）；main 的 `publish.yml` 走
-  GitHub Release 流水，热修推 main + 打 tag 即产出 Release。
+  GitHub Release 流水：热修开 PR 合入 main → CI 全绿 → 打 tag，由该流水产出 Release。
   收敛时随整条线一次搬过去，详见 RELEASING.md「跨分支同步」。
 - **待命期原则（无新 alpha 线时：开发在 main，不创建/维护 alpha）**：上一条线终结、DSH
   尚无更高基础号的新 alpha 线时（`bun run dsh-status` 报告「进行中预发布线: 无」），
@@ -44,7 +44,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
 
 0. **核对宿主阶段与目标分支（动手第一步）**：必须先跑 `bun run dsh-status`。
    - 若为**待命期**（进行中预发布线为“无”）：**无需创建或更新 `alpha` 分支**，目标分支直接为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release；
-   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 创建 `alpha` 分支（`git checkout -b alpha main`）并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
    **所有分支（含 `main` / `alpha`）一律不接受直接 push 代码**：从目标分支拉工作分支（worktree 隔离）开发，推远程后开 PR（base = 目标分支），CI 全绿后 `gh pr merge --rebase --delete-branch`，tag 只落在已合并的提交上。
 1. 在**工作分支**开发（基于目标分支）+ `bun run test:ci`（build + typecheck + test）全绿；
 2. 启动隔离测试实例真实验证（不占用用户的 `~/.dsh`）：
@@ -169,7 +169,7 @@ RELEASING.md「日常发布流程」——工作未完成期间代码可以本�
   （GitHub Release 说明自动取自这里）：**CHANGELOG 只保留当前适配线的条目**（更早历史以 GitHub Releases 为准），
   适配小节把 `engines.dsh`（兼容声明：精确构建基线或同线兼容范围
   `>=<下界> <下一线>-0`，取值以 `bun run dsh-status` 的基线为准）与依赖 range（`^版本`）分开表述。
-- 推送 `main` / `alpha` 只跑测试（test.yml），永远不发布；发版只由 tag 推送触发
+- 合入 `main` / `alpha` 的 PR 与工作分支推送只跑测试（test.yml），永远不发布；发版只由 tag 推送触发
   （GitHub Release tarball 分发，不经过 npm）。**tag 由你明确打出，CI 绝不创建 tag**——没推 tag 就没有任何 Release。
   tag 命名、annotated、逐个推送与逐条确认的完整流程见 skill dsh-plugin-tag「标准流程」
   （含两条静默失败机制：单次推超 3 个 tag 不产生任何 `push` 事件；本仓库并发组会顶掉排队 run）。

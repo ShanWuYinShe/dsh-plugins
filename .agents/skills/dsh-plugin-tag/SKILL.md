@@ -65,8 +65,8 @@ git rev-parse <tag>^{commit}       # 必须等于 git rev-parse <发布提交>
 git show <tag> --stat              # 顺带确认内容
 
 # 4. 前置：工作分支已开 PR 且 CI 全绿合并入目标分支（见 git-workflow / dsh-plugin-release）
-#    这一步 git push 只是确保本地目标分支同步（rebase 合并后本地可能仍落后）
-git push
+#    目标分支只接受 PR 合并，禁止直接 push；这里只同步本地目标分支
+git fetch --prune && git pull --ff-only
 
 # 5. 再逐个推 tag：推一个 → 等它跑完 → 推下一个（tag 落在已合并提交上）
 git push origin <tag>
@@ -130,7 +130,7 @@ done
 
 ## 保护（仓库设置，当前未开启）
 
-RELEASING.md「分支保护（暂不开启）」写明：单人仓库尚未开启分支保护 / tag ruleset。若未来开放协作或引入 PR，建议加两类锁：
+RELEASING.md「分支保护（暂不开启）」写明：当前未开启平台分支保护 / tag ruleset。建议加两类锁：
 
 1. tag 名规则保护 `<目录>-v*` 与 `dsh-v*`：禁止删除（防手滑 `push :refs/tags/`）。
 2. 限制这两类 tag 的推送者。

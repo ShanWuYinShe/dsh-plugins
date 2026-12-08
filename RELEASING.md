@@ -206,7 +206,7 @@ Releases 页取对应版本 tarball 资产的 URL，`dsh plugin add <tarball URL
 1. **核对宿主阶段与目标分支（动手第一步）**：
    先跑 `bun run dsh-status` 确认状态：
    - **待命期**（进行中预发布线为“无”）：**无需创建或维护 `alpha` 分支**，目标分支（PR 的 base）为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
-   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 创建 `alpha` 分支（`git checkout -b alpha main`）并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
    **所有分支（含 `main` / `alpha` 长期分支）一律不接受直接 push 代码**。确认目标分支后，**从目标分支拉出一个工作分支**（如 `fix/glm54-whitelist`、`adapt/0.2.3`，用 worktree 隔离），在工作分支修改代码、提交、推远程、开 PR（base = 目标分支，head = 工作分支），CI `test.yml` 全绿后 `gh pr merge --rebase --delete-branch` 合入目标分支。禁止把改动直接提交/推送到目标分支。
 2. 启动隔离测试实例（独立 `DSH_HOME` + 本地路径安装插件），在真实浏览器
    里验证功能与控制台（详见 AGENTS.md「CI 门禁与本地验证分工」）。未通过就回到 1，
@@ -307,11 +307,10 @@ done
 该线发完最新 rc（即正式版）后，按「双线生命周期」第 4 步把 alpha 的累积改动
 压缩成单个提交搬进 main 并适配该正式版。
 
-- **工作区隔离**：`main` 与 `alpha` 用 git worktree 并存（主检出目录停在活跃
-  的 `alpha`，`.agents/worktrees/main` 是稳定线工作树）；主检出可切分支，但切完
-  必须重新 `bun install` + `bun run build`——`lib/` 与 `node_modules` 不受 git
-  管理，切分支会残留上一条线的构建产物与依赖解析；需要频繁来回切时改用独立
-  worktree 隔离。进入任一工作树后先 `bun install`，构建产物可疑就重新 build。
+- **工作区隔离**：主检出常驻 `main` 不切分支；`alpha` 按需用 `git worktree add -b alpha
+  .agents/worktrees/alpha main` 建独立工作树，两条线各自 `bun install` + `bun run build`——
+  `lib/` 与 `node_modules` 不受 git 管理，只在所属工作树生效。进入任一工作树后先
+  `bun install`，构建产物可疑就重新 build。
 - **收敛时搬源码**：只搬 `src/`、`client/`、`CHANGELOG.md` 和 `package.json`
   里与依赖无关的字段；**依赖 range 与 `bun.lock` 永不跨分支搬运**——
   到达 main 后按稳定线宿主版本核对依赖，`bun install` 重新生成 lockfile。
@@ -375,14 +374,14 @@ DSH 出新的 rc（稳定线跟进）或新高基础号的 alpha 线（如 `0.1.
 node scripts/adapt-dsh.mjs 0.1.3-alpha.0                      # 有破坏性变更：只写精确构建基线
 node scripts/adapt-dsh.mjs 0.1.3-alpha.0 --compat 0.1.2-rc.5  # 无破坏性变更：发布包写同线兼容范围
 # 必须从零重生成 lock：增量 bun install 只会同步 workspace 版本字段，不会重解 peer 图，
-# 历史实例会永久留在 lock 里（2026-11-04 审计实测：lock 混着 alpha 线 peer 实例，
-# CI --frozen-lockfile 静默安装混版图）。这是 test/dep-resolution-baseline.test.ts 的锁面。
+# 历史实例会永久留在 lock 里（CI --frozen-lockfile 会静默安装混版图）。
+# 这是 test/dep-resolution-baseline.test.ts 的锁面。
 rm -rf node_modules packages/*/node_modules bun.lock && bun install
 bun pm why @deepseek-ai/dsh-agent            # 验收：应为唯一基线实例（无 pre-rc 混入）
 bun run build                               # 重新生成 lib/ 与 Typert 工件（见下节）
 # 对照新宿主的 diff 复核用到的契约（参照历史 CHANGELOG 的记录方式），
-# 升版本号、写 CHANGELOG，然后：
-git push                            # CI test.yml 在 alpha 分支上跑 test:ci
+# 升版本号、写 CHANGELOG，然后推工作分支并开 PR（禁止直接推目标分支）：
+git push -u origin <工作分支>       # 在 PR 上触发 CI test.yml（test:ci）
 ```
 
 宿主升级后必须重跑 `bun run build`：Typert 工件由构建期生成器按当前宿主契约
@@ -448,7 +447,8 @@ main** 重新拉一条 alpha 分支来适配它；该线发完最新 rc（即其
    **才从当下的最新 main 分叉创建 alpha 分支**：
 
    ```bash
-   git checkout -b alpha main
+   git worktree add -b alpha .agents/worktrees/alpha main   # 主检出常驻 main
+   cd .agents/worktrees/alpha
    node scripts/adapt-dsh.mjs <新线版本>   # 改全部 @deepseek-ai/dsh-* range 与 engines.dsh
    # ↑ 确认无破坏性变更、旧宿主验证通过后可加 --compat <同线下界> 写兼容范围（见「兼容声明与 engines.dsh」）
    bun install                             # 重新生成 lockfile
