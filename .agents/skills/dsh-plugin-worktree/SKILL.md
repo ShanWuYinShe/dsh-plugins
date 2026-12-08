@@ -7,7 +7,7 @@ description: DSH 插件跨分支 worktree 操作纪律。触发：跨 main / alp
 
 ## 何时需要 worktree（先跑 `bun run dsh-status`）
 
-- **待命期**（无进行中的 alpha 预发布线）：仓库单主干 `main` 运转，**不创建也不维护 `alpha` 分支与 worktree**，直接在 `main` 工作。
+- **待命期**（无进行中的 alpha 预发布线）：仓库单主干 `main` 运转，**不创建也不维护 `alpha` 分支**；日常改动仍从 `main` 拉功能 worktree/工作分支，PR 合入 `main`，不在主检出直接提交。
 - **活跃期**（DSH 发布了新 alpha 线）：**主检出常驻 `main` 不切分支**；从最新 `main` 用 `git worktree add -b alpha .agents/worktrees/alpha main` 建出 `alpha` 工作树，每个工作树各自 `bun install` + `bun run build`——`lib/` 与 `node_modules` 被 gitignore，只在所属工作树生效（RELEASING「跨分支同步」的工作区隔离）。
 
 ## 创建与使用
