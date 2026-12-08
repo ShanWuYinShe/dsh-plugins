@@ -1,7 +1,7 @@
 # AGENTS.md — AI 协作指引
 
 DSH host 插件 monorepo，双分支跟随 DSH 宿主线。通用约束以全局 `~/AGENTS.md` 为准
-（本项目例外：`alpha` 分支允许推送，见全局「Git 红线」），本文件只做项目特有补充。
+（双分支只决定 PR base，推送纪律不变：任何分支都不接受直接 push），本文件只做项目特有补充。
 动手前先读
 [RELEASING.md](RELEASING.md)（分支 / 版本号 / 发布流程的唯一权威约定）；
 README 面向用户，面向开发者的内容以 RELEASING.md 为准。
@@ -62,7 +62,7 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
    - **无需创建 `alpha` 分支，也不用更新 `alpha` 分支**；仓库保持单主干 **`main`** 运行。
    - **日常功能与修复**：一律直接在 **`main`** 推进，版本号为**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
 2. **活跃期**（`dsh-status` 报告存在高于稳定 rc 的新 `-alpha` 线）：
-   - **创建/进入分支**：若 `alpha` 分支未创建，从最新 **`main`** 创建 `alpha` 分支（`git checkout -b alpha main` 或用 worktree）；执行 `bun run adapt <新线版本>` 开始跟进。
+   - **创建/进入分支**：若 `alpha` 分支未创建，从最新 **`main`** 用 worktree 创建 `alpha` 分支（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`）；进入该工作树后 `bun install`（依赖与构建产物按工作树各自安装），再执行 `bun run adapt <新线版本>` 开始跟进。
    - **功能与修复**：一律落在 **`alpha`**，版本号为 `-alpha.N`（进 rc 后换 `-rc.N`），发 prerelease Release。
    - **`main` 分支搁置**：停在原地不开发不发布，不 cherry-pick。
 3. **收敛期**（DSH 该线发完最新 rc 即正式版）：
@@ -149,15 +149,9 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
   与 `bun run test:ci` 自带构建，直接 `bunx vitest run packages/<pkg>` 时先手动构建一次。
 - 测试涉及平台差异时必须显式判定平台（如
   `it.skipIf(process.platform !== "darwin")`），或改用运行时取值
-  （`canonicalPath`、`dirname(fakeHome)` 等）保持用例平台无关；路径拼写取自运行时，在其他平台也跑得过。新增平台相关用例时
-  建议在 Linux 容器实测一遍（`node:24` 镜像 + tar 管道传入源码跑
-  `bun run test:ci`；macOS 打 tar 要带 `COPYFILE_DISABLE=1 --no-xattrs`，
-  否则 `._*` AppleDouble 文件会被 vitest 当测试文件收集）。
-  **容器实测两个必做前提**（否则会出现一批环境假阳性）：
-  ① 源码里没有 `.git` 时，`publish-gate`/`scripts-cli` 的 `git tag -l` 会抛
-  `fatal: not a git repository`，需在容器内 `git init && git add -A && git commit`
-  （或挂载真实 `.git`）；② 以 **非 root 用户**运行——`electron-discovery` 用
-  `chmod 000` 构造 EACCES，root 会无视权限位导致假红。
+  （`canonicalPath`、`dirname(fakeHome)` 等）保持用例平台无关；路径拼写取自运行时，在其他平台也跑得过。
+  Linux 平台行为以 CI 的 ubuntu-24.04 job 为准：新增平台相关用例保持 `skipIf` 门控，由 CI 实跑验证，
+  本地不另起容器复测（分工见「CI 门禁与本地验证分工」）。
 
 ## 按需加载的 skill（`.agents/skills/`）
 
