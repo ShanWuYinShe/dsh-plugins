@@ -7,6 +7,44 @@
     "latest": "0.5.7"
   },
   "versions": {
+    "0.5.8-alpha.6": {
+      "name": "@chaoset/dsh-any-connect",
+      "version": "0.5.8-alpha.6",
+      "description": "DSH plugin: bring models offered by WorkBuddy-style desktop agents into DeepSeek Harness — zero configuration, per-model thinking effort, and billing rate at a glance",
+      "license": "MIT",
+      "engines": {
+        "node": "^24.22.3 || >=26.13.1",
+        "dsh": ">=0.2.3-alpha.2 <0.2.4-0"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/dsh-any-connect#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/dsh-any-connect"
+      },
+      "keywords": [],
+      "bin": {
+        "dsh-any-connect": "./lib/bin.js"
+      },
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-client-ui-plugin-manager",
+            "@deepseek-ai/dsh-client-ui-renderer"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/dsh-any-connect-v0.5.8-alpha.6/chaoset-dsh-any-connect-0.5.8-alpha.6.tgz",
+        "integrity": "sha512-YjRIOqO4B8xfd4RwGziQs23GNRlEJr4mO/sdKovIwYkunhmuFfC73PAetiSzKMaC0hHcyrPOgosxg3fVvaglRA==",
+        "shasum": "f170ba89391f99f3bdab8728098f4fcd79ceda46"
+      }
+    },
     "0.5.8-alpha.5": {
       "name": "@chaoset/dsh-any-connect",
       "version": "0.5.8-alpha.5",
@@ -3244,6 +3282,7 @@
     }
   },
   "time": {
+    "0.5.8-alpha.6": "2026-12-08T10:39:32.000Z",
     "0.5.8-alpha.5": "2026-12-06T16:26:07.000Z",
     "0.5.8-alpha.4": "2026-11-30T04:55:24.000Z",
     "0.5.8-alpha.3": "2026-11-23T13:08:07.000Z",
