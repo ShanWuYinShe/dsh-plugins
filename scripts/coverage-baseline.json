@@ -290,6 +290,12 @@
       "functions": 94.44,
       "lines": 100
     },
+    "packages/dsh-any-connect/src/windows-versioned-electron.ts": {
+      "statements": 91.89,
+      "branches": 90.9,
+      "functions": 100,
+      "lines": 96.42
+    },
     "packages/dsh-any-connect/src/host-heartbeat.ts": {
       "statements": 100,
       "branches": 95.45,

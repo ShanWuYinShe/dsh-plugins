@@ -25,6 +25,7 @@ import {
 import type { WorkBuddyWindowsDiscoveryTools } from './desktop-discovery-windows.js'
 import type { WorkBuddyElectronProduct } from './variants.js'
 import { windowsPathForWsl } from './wsl.js'
+import { resolveVersionedElectron } from './windows-versioned-electron.js'
 
 
 /** 发现流程的入参：类把它自己的字段打包传进来。 */
@@ -181,7 +182,12 @@ export interface AppDiscoveryContext {
         // WSL：注册表里的 DisplayIcon 是 Windows 盘符路径（C:\...），布局校验
         // 与后续拉起都发生在 /mnt 侧，先转换。转换不了（UNC 等）保留原值，让
         // statSync 给出可判定的排除而不是在这里猜。
-        candidates.push(...parsed.candidates.map(path => ctx.wsl === true ? windowsPathForWsl(path) ?? path : path))
+        for (const raw of parsed.candidates) {
+          const path = ctx.wsl === true ? windowsPathForWsl(raw) ?? raw : raw
+          // 5.12.3 起顶层 exe 是启动 stub，注册表 DisplayIcon 仍指向它；
+          // 升级为版本化目录里的真实 Electron，旧版单目录布局则原样保留。
+          candidates.push(resolveVersionedElectron(path, ctx.product) ?? path)
+        }
         unresolved ||= parsed.incomplete
       }
 
