@@ -1,3 +1,15 @@
+## 0.5.8-alpha.6 (2026-12-08)
+
+### 修复
+
+* **支持 WorkBuddy 5.12.3+ 版本化安装布局的凭据读取**：
+  * **根因**：WorkBuddy 5.12.3 起把顶层 `WorkBuddy.exe` 改成 545KB 激活/启动 stub，不再带 `version` 与 `resources/app.asar`，也不透传 `-e`；插件的 at-rest 凭据 helper 仍指向该 stub，`loggerGet()` 拿不到 `{version:1,atRestSecretKey}` payload，加密桌面凭据被判未登录（`doctor: signed-out`）。真正的 Electron 位于 `versions/<version>/WorkBuddy-app.exe`；
+  * 新增 `src/windows-versioned-electron.ts`：从顶层候选定位版本化真实 Electron，校验 exe / version / `resources/app.asar`（asar 用 readdir 而非 stat，沿用 #66 的 Electron 宿主拦截教训），多版本按语义最高选择；仅对声明 `versioned` 布局的 product（当前 CN）启用，旧版单目录布局与 WorkBuddy AI 版零影响；
+  * `variants.ts` 的 CN windows profile 增加可选 `versioned` 描述；`resolveElectronPath` 与注册表 DisplayIcon 候选在执行 helper 前升级为版本化 exe（显式 env 与已发现路径优先级不变）；`doctor` 无 helper 提示补上 5.12.3+ 应指向版本化 exe 的说明；
+  * WSLENV 注入与信封密码学层经两路独立取证确认无需改动；
+  * 补 7 个单测（版本选择、旧布局兼容、损坏目录、大小写、产品隔离等）并登记覆盖率基线；
+  * 真机（WSL2 + WorkBuddy 5.12.3 真实加密凭据）验证：`doctor` / `status` 从 `signed-out` 变为 `signed-in`，拿到 credits 与域名；`bun run test:ci` 全绿（2179 passed / 1 skipped）。
+
 ## 0.5.8-alpha.5 (2026-12-07)
 
 ### 优化
