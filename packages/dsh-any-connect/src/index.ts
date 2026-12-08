@@ -27,6 +27,8 @@
  * - desktop-credential-protection.ts desktop-auth-envelope.ts desktop-discovery.ts
  *   desktop-discovery-windows.ts desktop-at-rest-key.ts desktop-app-discovery.ts wsl.ts — at-rest 凭据门面与
  *   信封/发现/密钥解析器、按平台找 Electron 二进制、WSL 判定与 Windows 路径转换
+ * - windows-versioned-electron.ts — WorkBuddy 5.12.3+ 版本化安装布局：把顶层启动 stub 升级为
+ *   versions/<version>/WorkBuddy-app.exe 真实 Electron
  * - state-store.ts — 自有凭据副本的状态域持久化（storageDomain）
  * 上游通道
  * - upstream.ts upstream-shared.ts upstream-types.ts — 上游门面、协议共享层（常量与助手）、

@@ -23,6 +23,7 @@ import { WINDOWS_REGISTRY_ROOTS, workBuddyWindowsDiscoveryTools, parseWindowsReg
 import type { WorkBuddyWindowsDiscoveryTools } from './desktop-discovery-windows.js'
 import { isWsl, helperSpawnEnv } from './wsl.js'
 import type { ChildProcessTracker } from './child-processes.js'
+import { resolveVersionedElectron } from './windows-versioned-electron.js'
 
 /** The spawned helper. Separated from the provider so tests can stand it in. */
 export type WorkBuddyKeyPayloadSource = () => Promise<string>
@@ -310,8 +311,13 @@ export class WorkBuddyAtRestKeyProvider {
       )
     }
     // The default path is the ordinary case and costs one stat; discovery is
-    // reserved for the installations the default misses.
-    if (this.defaultPath !== undefined && isExecutable(this.defaultPath, { wsl: this.wsl })) return this.defaultPath
+    // reserved for the installations the default misses. WorkBuddy 5.12.3+
+    // writes a launcher stub at the default path — upgrade it to the real
+    // versioned Electron before using it (pure-file I/O, no subprocess).
+    const defaultPath = this.defaultPath === undefined
+      ? undefined
+      : resolveVersionedElectron(this.defaultPath, this.product) ?? this.defaultPath
+    if (defaultPath !== undefined && isExecutable(defaultPath, { wsl: this.wsl })) return defaultPath
     // A previously discovered path is re-checked rather than trusted: the app
     // may have been moved or removed since, and a stale path must not win.
     if (this.discoveredPath !== undefined) {
