@@ -93,7 +93,7 @@ GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance[?app_version=<ver>]
   （`WorkBuddyCreditAccount.sameDay`），别显示成可累积余额。`expires_at` 不是"当日"硬规则——按到期时刻是否落在本地今日动态判定。
 - **`X-Device-Mid` 是硬要求**：不给 / 每请求随机 → `400 code 3001` 或 `429`。
   取值优先级：`~/.zcode/v2/telemetry-state.json` 的 `deviceMid` → `$DSH_HOME/.dsh-any-connect/zcode-device-mid`
-  （自生成并持久化；0.4.x 起文件名无点前缀并移入 state 子目录，旧名 `$DSH_HOME/.zcode-device-mid` 仅作兼容读取、命中时迁移到新路径）。
+  （自生成并持久化；0.4.x 起文件名无点前缀并移入 state 子目录）。旧路径 `$DSH_HOME/.zcode-device-mid` 已不再读取，升级后设备标识会重建。
 - 同族端点：`billing/current`、`billing/preview` 可直接读；`billing/claim` 需要阿里云验证码（无码 → `400 code 3007 captcha verify failed`）。
 
 **每日领取只能"探测自动、领取手动"**：`preview` 可纯 HTTP 调用（返回今日可领取清单，今日已领过则空），

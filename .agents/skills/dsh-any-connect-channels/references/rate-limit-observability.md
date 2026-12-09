@@ -83,7 +83,7 @@ grep -a -m2 "isConversationRateLimitCapError" /Applications/WorkBuddy.app/Conten
 ## 回归命令
 
 ```bash
-cd .agents/worktrees/alpha
+cd "$(git rev-parse --show-toplevel)"
 bunx vitest run \
   packages/dsh-any-connect/test/rate-limit.test.ts \
   packages/dsh-any-connect/test/shim-rate-limit.test.ts \
@@ -91,6 +91,6 @@ bunx vitest run \
   packages/provider-usage/test/pill-rate-limit.test.ts \
   packages/provider-usage/test/pill-rate-limit-render.test.ts \
   packages/provider-usage/test/pill-rate-limit-scope.test.ts \
-  packages/provider-usage/test/pill-rate-limits-array.test.ts \
+  packages/provider-usage/test/pill-rate-limit-real-model-ids.test.ts \
   packages/dsh-any-connect/test/usage-rate-limits.test.ts
 ```
