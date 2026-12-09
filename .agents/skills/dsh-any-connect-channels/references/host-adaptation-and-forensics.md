@@ -47,12 +47,14 @@
 - 查内置 provider 配置的权威位置：`Contents/Resources/config/provider/zcode-builtin.json`（含每个 provider 的
   `baseUrl` / `access.mode`，是"端点属于哪条通道"的权威来源）。
 
-## 宿主 0.2.2 线的适配面（rc.1 现行口径）
+## 宿主 0.2.2 线的适配面（rc.1 历史参考；现行以 dsh-status 为准）
+
+> 本节记录 0.2.2-rc.1 的适配结论。现行宿主线与引擎版本以 `bun run dsh-status` 的输出为准，不要照抄旧版本号。
 
 - **0.2.2-rc.1 是纯版本发布**：把 alpha.3 与 rc.1 的 `@deepseek-ai/dsh-*` 与 vendor 包
-  `.d.ts` 逐文件比对，hash 全同（零 API 变化）；适配只需 `bun run adapt 0.2.2-rc.1`
+  `.d.ts` 逐文件比对，hash 全同（零 API 变化）；当时适配命令为 `bun run adapt 0.2.2-rc.1`
   + 手工前移 vendor：`cordis ~4.1.0`、`schemastery ~3.19.0`、`cordis-plugin-loader ~1.1.0`
-  （pi-ai 保持 `^1.3.0`、node-addon-system 保持 `~0.1.2`），无需改代码。
+  （pi-ai 保持 `^1.3.0`、node-addon-system 保持 `~0.1.2`），当时无需改代码；现行版本按 dsh-status 重新适配。
   取数口径：装不同版本宿主到两个目录，递归比对 `lib/**/*.d.ts` 的 sha256。
   bin 自包含闭包随之变为 cordis 4.1.0 / cosmokit 1.9.0 / dsh-* 0.2.2-rc.1 /
   schemastery 3.19.0 / zod 4.4.3（构建时用 esbuild `metafile` 重算）。

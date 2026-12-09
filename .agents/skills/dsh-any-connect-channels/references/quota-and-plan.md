@@ -23,8 +23,8 @@ GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance[?app_version=<ver>]
 - 同族端点：`billing/current`、`billing/preview` 可直接读；`billing/claim` 需要阿里云验证码
   （无码 → `400 code 3007 captcha verify failed`）。
 - `X-Device-Mid` 缺失/每请求随机 → `400 code 3001` 或 `429`。取值：`~/.zcode/v2/telemetry-state.json` 的 `deviceMid` →
-  `$DSH_HOME/.dsh-any-connect/zcode-device-mid`（自生成并持久化；0.4.x 起文件名无点前缀并移入 state 子目录，
-  旧名 `$DSH_HOME/.zcode-device-mid` 仅作兼容读取、命中时迁移到新路径）。
+  `$DSH_HOME/.dsh-any-connect/zcode-device-mid`（自生成并持久化；0.4.x 起文件名无点前缀并移入 state 子目录）。
+  旧路径 `$DSH_HOME/.zcode-device-mid` 已不再读取，升级后设备标识会重建。
 
 ## 每日领取（preview / claim）
 

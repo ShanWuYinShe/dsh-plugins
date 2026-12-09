@@ -7,10 +7,10 @@
 | 检查 | 命令 | 结果 |
 |---|---|---|
 | doctor | `node packages/dsh-any-connect/lib/bin.js doctor --provider workbuddy-ai --json` | `present:true, format:"encrypted", signIn:"signed-in"` |
-| status（金额） | `... status --provider workbuddy-ai` | `signed in`，Remaining credit **100** |
-| 凭据解析 | `new WorkBuddyCredentialStore({variant}).current()` | `domain=www.workbuddy.ai`，accessToken 1374 字符 |
-| 模型目录 | `WorkBuddyUpstreamClient.fetchModels(cred)` | **200**，25 个模型（`/v3/config`） |
-| 账单 | `client.fetchCredits(cred)` | **200**，total 100 |
+| status（金额） | `... status --provider workbuddy-ai` | `signed in`，Remaining credit 以 status 输出为准 |
+| 凭据解析 | `new WorkBuddyCredentialStore({variant}).current()` | `domain=www.workbuddy.ai`，accessToken 长度以凭据库实际值为准 |
+| 模型目录 | `WorkBuddyUpstreamClient.fetchModels(cred)` | **200**，模型数取 `/v3/config` 返回 |
+| 账单 | `client.fetchCredits(cred)` | **200**，余额取 `fetchCredits` 返回 |
 | **chat** | `client.chatStream(cred, body)` | **403 `{"code":11140,"msg":"request illegal"}`** |
 | 探测 | `client.probeEffort(...)` | 同样 **403/11140** |
 
