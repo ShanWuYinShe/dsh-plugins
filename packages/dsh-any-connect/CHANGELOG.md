@@ -1,3 +1,13 @@
+## 0.5.8-alpha.7 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更——`dsh-session-projection-cache` 删除已解码读面，详见 session-archive 本轮说明——按精确基线发布，不再兼容 0.2.3 线；0.3.0 线此前无已发布的 alpha）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；`@earendil-works/pi-ai` → `~1.9.0`（lock 解析 1.9.1；1.10.0 发布于宿主 0.3.0-alpha.1 之后、宿主未覆盖，不跟进）；
+  * 对照宿主升级指南 `v0.2.3-alpha.4` 节 22 条与新旧公共类型/导出 diff，本包使用的面无破坏性变更；两项行为变化已确认口径：宿主 `PiAiAdapter` 新增 `imageRequestPricing` 默认图片估算（本包继承基类默认，图片模型的价格预览数值随宿主口径）、`dsh-storage-json` per-record 改紧凑 JSON 写入（读取兼容旧 pretty 文件，本包状态存储不受影响）；
+  * `THIRD_PARTY_NOTICES.md` 按新 bin 闭包同步组件版本；0.3.0-alpha.1 隔离实例验证：模型选择器真实渲染 ZCode 分组（GLM-5.3 等带倍率与额度徽标）与 WorkBuddy AI 分组多模型，控制台与宿主日志零报错。
+
 ## 0.5.8-alpha.6 (2026-12-08)
 
 ### 修复

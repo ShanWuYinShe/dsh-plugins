@@ -1,3 +1,13 @@
+## 0.3.41-alpha.4 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主存在破坏性变更，按精确基线发布，不再兼容 0.2.3 线）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；
+  * **projection 缓存读面迁移（破坏性变更适配）**：宿主删除 `SessionProjectionCache.cachedSnapshot()` / `cachedPredecessorTitle()` 已解码读面，归档列表标题改走 `checkpointRowsForHeader(header, { acceptLowerFormatVersion: true })` 读取未解码行；桥接层复刻官方 State Map 解码口径（只认 `title` 行、`ver` 须等于官方 title 状态版本 1、`val` 为非空字符串或 null），不满足即按未命中回落原有批量/直读路径；
+  * Typert 工件按新宿主契约重新生成；0.3.0-alpha.1 隔离实例验证：侧边栏「归档」入口与归档面板空态正常渲染，控制台与宿主日志零报错。
+
 ## 0.3.41-alpha.3 (2026-12-07)
 
 ### 优化

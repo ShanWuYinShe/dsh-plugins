@@ -62,7 +62,7 @@ dsh plugin --profile web remove @chaoset/session-archive
 
 - **列表**：宿主归档集合 ∩ 逐 id 持久化快照（官方 `stat(id)`，不枚举实例上
   的全部历史会话）；标题优先读宿主官方持久化 projection 缓存
-  （`ctx.sessionProjectionCache.cachedSnapshot()`，与官方会话列表同一数据源，
+  （`ctx.sessionProjectionCache.checkpointRowsForHeader()`，与官方会话列表同一数据源，
   零 I/O，命中时不读日志），缓存未命中才回退 `sessionQuery` 批量标题/折叠会话
   事件流的最后一个 `session/title` 事件（事件流分块读取，峰值内存有界），并按
   文件 mtime 在进程内缓存结果；体积/修改时间来自快照 `location` 的单次文件 stat。

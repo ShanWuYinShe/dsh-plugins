@@ -1,3 +1,13 @@
+## 0.4.37-alpha.4 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更、且为跨基础号升级，按精确基线发布，不再兼容 0.2.3 线）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；
+  * Typert 工件按新宿主契约重新生成（生成器与协议包本身无规则变化，本包工件与上一版字节一致）；宿主 `SandboxPolicyService` 新增 `contextPolicy` 只改模型可见的政策文本（执行 host 独占模式下不再列出额外根），本包包装的 `resolve()` 强制执行路径不变；
+  * 0.3.0-alpha.1 隔离实例验证设置卡片：预设 `~/.npm` 保存成功（「已保存，下次沙盒调用生效」）且回读一致，随后清空恢复并复验删除路径，控制台与宿主日志零报错。
+
 ## 0.4.37-alpha.3 (2026-12-07)
 
 ### 优化
