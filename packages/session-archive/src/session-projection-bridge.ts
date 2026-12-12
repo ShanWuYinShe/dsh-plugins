@@ -6,8 +6,16 @@
  * `persistence.list()` 再逐个 **整条读取会话日志**（`readColdSessionLog`）折
  * title——归档会话越多、日志越大，面板打开越慢（全量日志读 + JSON 解析）。
  * 宿主的官方会话列表对 cold 会话并不读日志：它读
- * `sessionProjectionCache.cachedSnapshot()` / `cachedPredecessorTitle()`，
- * 从 storageDomain 的内存表零 I/O 取 projection 值（title 是其一）。
+ * `sessionProjectionCache.checkpointRowsForHeader()`，
+ * 从 storageDomain 的内存表零 I/O 取 projection 行（title 是其一）。
+ *
+ * 0.3.0-alpha.1 起官方读面去掉了已解码的 `cachedSnapshot()` /
+ * `cachedPredecessorTitle()`：`checkpointRowsForHeader(header, { acceptLowerFormatVersion: true })`
+ * 一次返回身份匹配的未解码行（`key → {ver, seq, val}`，同格式与低格式代际通吃，
+ * 高格式永不下发）。官方 State Map 解码 title 行的条件是 key 命中注册、
+ * `ver` 等于 title 状态版本、且 `val` 通过 `string().min(1).nullable()` schema；
+ * 本桥复刻这三件最小校验，任一不满足按未命中回落——行不可用时宁可慢读，
+ * 不可把异形值当标题展示。
  *
  * 本模块只做「探测 + 最小契约收窄」，不把官方 d.ts 漂移渗进 host 上下文：
  * - 服务缺席 / 形状不符 / 探测抛错 → 返回 `undefined`，调用方回落原有
@@ -26,6 +34,15 @@ import type { SessionProjectionCache } from '@deepseek-ai/dsh-session-projection
 
 /** 官方服务键（抽常量让注入面与测试桩共用同一处字面量）。 */
 export const SESSION_PROJECTION_CACHE_SERVICE = 'sessionProjectionCache'
+
+/** title projection 行的键（官方 `titleProjectionDefinition.key`）。 */
+const TITLE_ROW_KEY = 'title'
+
+/**
+ * title 状态版本（官方 `titleProjectionDefinition.stateVersion`，0.3.0-alpha.1）。
+ * 宿主若升版改 schema，本桥校验不过即回落慢读路径——慢但不会错，不追随猜测。
+ */
+const TITLE_ROW_STATE_VERSION = 1
 
 /**
  * 零 I/O 读取一个会话标题：命中缓存返回 `string`，缓存明确记录「无标题」
@@ -50,20 +67,23 @@ export function resolveCachedArchiveTitle(get: unknown): CachedArchiveTitle | un
     return undefined
   }
   if (cache === null || typeof cache !== 'object') return undefined
-  const readSnapshot = (cache as Partial<SessionProjectionCache>).cachedSnapshot
-  const readPredecessorTitle = (cache as Partial<SessionProjectionCache>).cachedPredecessorTitle
-  if (typeof readSnapshot !== 'function' || typeof readPredecessorTitle !== 'function') return undefined
+  const readRows = (cache as Partial<SessionProjectionCache>).checkpointRowsForHeader
+  if (typeof readRows !== 'function') return undefined
   const service = cache as SessionProjectionCache
   return (header) => {
     try {
-      // 官方列表同款顺序：当前记录优先，跨 Session-format 代际的
-      // predecessor 只暴露 title 一条（其其它 projection 语义不保证兼容）。
-      const block = readSnapshot.call(service, header, ['title']) ?? readPredecessorTitle.call(service, header)
-      if (block === undefined) return undefined
-      const value = (block.values as { title?: unknown }).title
-      if (typeof value === 'string') return value
-      // null = 该会话在缓存记录里就是「无标题」，是有效事实；缺席 = 不可用。
-      return value === null ? null : undefined
+      // acceptLowerFormatVersion：只读 title 一键——跨 Session-format 代际的
+      // 低格式记录只暴露这一行，其它 projection 语义不保证兼容（官方接口
+      // 要求调用方自担被点名的键跨代际可信，此处即 title）。
+      const rows: unknown = readRows.call(service, header, { acceptLowerFormatVersion: true })
+      if (rows === null || typeof rows !== 'object') return undefined
+      const row: unknown = (rows as Record<string, unknown>)[TITLE_ROW_KEY]
+      if (row === null || typeof row !== 'object') return undefined
+      const { ver, val } = row as { ver?: unknown; val?: unknown }
+      if (ver !== TITLE_ROW_STATE_VERSION) return undefined
+      if (typeof val === 'string') return val.length > 0 ? val : undefined
+      // null = 该会话在缓存记录里就是「无标题」，是有效事实；其它形状 = 不可用。
+      return val === null ? null : undefined
     } catch {
       // 缓存行损坏/版本不匹配：本次按未命中处理，不连累整表。
       return undefined

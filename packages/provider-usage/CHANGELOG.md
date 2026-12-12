@@ -1,3 +1,13 @@
+## 0.3.5-alpha.4 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更、且为跨基础号升级，按精确基线发布，不再兼容 0.2.3 线）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；
+  * 对照宿主升级指南 `v0.2.3-alpha.4` 节 22 条与新旧公共面 diff，本包使用的额度查询 / keyed hook 面无破坏性变更；
+  * 0.3.0-alpha.1 隔离实例验证：插件卡片在册且启用、模型选择器与输入区渲染正常、控制台零报错；DeepSeek 额度 pill 的真实数字因全新隔离 home 无登录态未覆盖（界面不崩溃，登录态下复验待办）。
+
 ## 0.3.5-alpha.3 (2026-12-07)
 
 ### 优化

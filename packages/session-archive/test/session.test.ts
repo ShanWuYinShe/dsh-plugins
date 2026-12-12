@@ -191,16 +191,15 @@ function makeFixture(options: {
         });
     },
   };
-  // 官方持久化 projection 缓存桩（可选服务）：cachedSnapshot 零 I/O 读 title，
-  // cachedPredecessorTitle 在测试里恒不可用（跨代际 hint 由桥自身覆盖）。
+  // 官方持久化 projection 缓存桩（可选服务）：checkpointRowsForHeader 零 I/O 返回未解码行，
+  // title 行按官方口径 {ver: 1, seq, val}（val 为标题字符串或 null）。
   const projectionCache = options.projectionTitles === undefined ? undefined : {
-    cachedSnapshot: (header: { id: string }, keys?: readonly string[]) => {
-      if (keys === undefined || !keys.includes("title")) throw new Error("fixture: projection keys must include title");
+    checkpointRowsForHeader: (header: { id: string }, opts?: { acceptLowerFormatVersion?: boolean }) => {
+      if (opts?.acceptLowerFormatVersion !== true) throw new Error("fixture: acceptLowerFormatVersion must be true");
       if (options.projectionTitles!.throwFor?.includes(header.id) === true) throw new Error("fixture: corrupt cached row");
       if (options.projectionTitles!.miss?.includes(header.id) === true) return void 0;
-      return { values: { title: options.projectionTitles!.map?.[header.id] ?? null } };
+      return { title: { ver: 1, seq: 0, val: options.projectionTitles!.map?.[header.id] ?? null } };
     },
-    cachedPredecessorTitle: () => void 0,
   };
   // 刻意的部分桩：只实现被测路径用到的服务面，单点断言为完整 Context。
   // get() 按真实 Cordis 语义实现（缺席服务返回 undefined）：可选服务探测
