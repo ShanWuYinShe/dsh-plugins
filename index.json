@@ -1120,6 +1120,17 @@
       },
       "versions": [
         {
+          "version": "0.3.5-alpha.4",
+          "publishTimestamp": 1797056760,
+          "source": {
+            "type": "npm",
+            "registry": "https://raw.githubusercontent.com/ShanWuYinShe/dsh-plugins/market/npm/"
+          },
+          "engines": {
+            "dsh": "0.3.0-alpha.1"
+          }
+        },
+        {
           "version": "0.3.5-alpha.3",
           "publishTimestamp": 1796574541,
           "source": {
