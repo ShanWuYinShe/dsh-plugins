@@ -264,7 +264,7 @@ curl -sS "http://127.0.0.1:$PORT/plugins/dsh-any-connect/zcode-sp/status" -H "Ho
 
 - 验证"客户端选了 start-plan"：把真实 `credentials.json` 复制到临时目录，旁边放一份 `setting.json`
   （`providerFamilyConnectionSelections.bigmodel.kind = start-plan`），用 `ZCODE_AUTH_FILE` 指过去；**不要改用户真实的 `~/.zcode/v2/setting.json`**。
-- 浏览器侧用 `~/.local/bin/agent-browser`（全路径，PATH 顺序不保证）。受限会话对该命令申请 `danger-full-access` 提权原生启动
+- 浏览器侧用 `~/.local/bin/agent-browser`（全路径，PATH 顺序不保证）。受限会话按当前 harness 的提权路径原生启动该命令（DSH/Codex 的 `danger-full-access` 口径见用户级规程）
   （wrapper 不注入 `--no-sandbox`、不重定向目录，靠硬失败引导提权）；`SingletonLock: File exists` 时按报错里的实际 profile 路径删 `Singleton*` 再开。
 - **变体 id 与路由前缀不同**：注册/查询键是 `zcode-start-plan`，status 路由前缀是 `zcode-sp`；对 provider-usage 的 usage 路由用错键会得到
   `queried: false`，看似注册失败实为查错名字。
@@ -300,4 +300,4 @@ node -e "const fs=require('fs');const fd=fs.openSync(process.argv[1],'r');const 
 - `references/rate-limit-observability.md` — 限流维度（WorkBuddy 按模型）、恢复时刻的官方解析口径与取证命令、台账/卡片/pill 的现行边界
 - `references/model-catalog.md` — 拉取/推送链细节、重载窗口取证命令、测试四个坑
 - `references/workbuddy-ai-and-credits.md` — 11140 证据链、product.json 权威字段、积分台账实现
-- `references/host-adaptation-and-forensics.md` — adapt 缺口细节、宿主 0.2.2 线的适配面（rc.1 现行口径）、asar 取证踩坑
+- `references/host-adaptation-and-forensics.md` — adapt 缺口细节、宿主 0.2.2 线的适配面（历史参考；现行口径以 `bun run dsh-status` 为准）、asar 取证踩坑
