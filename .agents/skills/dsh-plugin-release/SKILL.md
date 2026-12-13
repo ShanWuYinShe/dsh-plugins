@@ -80,7 +80,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
      后台起宿主用双重 fork（`( nohup … >log 2>&1 & )`）——普通 `… &` 会让
      bash 等待整棵进程树直到超时。
 
-   **沙盒下 bun 装包**：`~/.bun/install/cache` 在 DSH 沙盒下已由 sandbox-extra-roots 插件放行（其他 harness 按其自身沙盒目录放行配置处理），
+   **沙盒下 bun 装包**：`~/.bun/install/cache` 按当前 harness 的沙盒目录放行配置处理（DSH 的放行清单见 `sandbox-adaptation`），
    `bun install` 无需任何重定向。未配放行的环境会报 `error: bun is unable to write
    files to tempdir: EPERM`——报错有误导，真因是默认缓存目录不可写（重定向 `TMPDIR` 无效），
    解法是给它一个工作区内的缓存目录：
