@@ -4,9 +4,47 @@
   "license": "MIT",
   "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/dsh-any-connect#readme",
   "dist-tags": {
-    "latest": "0.5.7"
+    "latest": "0.5.8"
   },
   "versions": {
+    "0.5.8": {
+      "name": "@chaoset/dsh-any-connect",
+      "version": "0.5.8",
+      "description": "DSH plugin: bring models offered by WorkBuddy-style desktop agents into DeepSeek Harness — zero configuration, per-model thinking effort, and billing rate at a glance",
+      "license": "MIT",
+      "engines": {
+        "node": "^24.22.3 || >=26.13.1",
+        "dsh": ">=0.3.0-alpha.1 <0.3.1-0"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/dsh-any-connect#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/dsh-any-connect"
+      },
+      "keywords": [],
+      "bin": {
+        "dsh-any-connect": "./lib/bin.js"
+      },
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-client-ui-plugin-manager",
+            "@deepseek-ai/dsh-client-ui-renderer"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/dsh-any-connect-v0.5.8/chaoset-dsh-any-connect-0.5.8.tgz",
+        "integrity": "sha512-vIZ2tv2MEmaCyggPB6DVxb0JuOlMrbWki3Lkqjio5AyiKzzsCmkZ7j/hmE4PN24DD2kQtcWHOqDEI5gJ/z7xRA==",
+        "shasum": "eb990647a765fb859daeb836d148ebe5ccdc1d37"
+      }
+    },
     "0.5.8-alpha.7": {
       "name": "@chaoset/dsh-any-connect",
       "version": "0.5.8-alpha.7",
@@ -3320,6 +3358,7 @@
     }
   },
   "time": {
+    "0.5.8": "2026-12-14T13:01:57.000Z",
     "0.5.8-alpha.7": "2026-12-12T06:22:17.000Z",
     "0.5.8-alpha.6": "2026-12-08T10:39:32.000Z",
     "0.5.8-alpha.5": "2026-12-06T16:26:07.000Z",
