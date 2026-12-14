@@ -25,8 +25,12 @@ export interface CardViewInputs {
   probe: WorkBuddyWebProbeSection | undefined
 }
 
-/** 额度展示三态：有剩余 / 用尽 / 已过到期时刻（remain 与到期是独立事实）。 */
-type PlanState = 'active' | 'exhausted' | 'expired'
+/**
+ * 额度展示四态：有剩余 / 用尽 / 已过到期时刻 / 今天没有任何额度池（remain 与
+ * 到期是独立事实）。第四态只在**查到了** credits 却没有任何账户时成立；查询
+ * 失败（credits 缺席）不属于任何一态——卡片改说「状态未知」，不冒充「有效」。
+ */
+type PlanState = 'active' | 'exhausted' | 'expired' | 'none'
 
 /** 卡片渲染需要的全部派生值（文案已本地化）。 */
 export interface CardView {
@@ -87,7 +91,7 @@ export function deriveCardView({ t, variant, status, probe }: CardViewInputs): C
   // 期前就耗尽（本机实测 SP 额度 0/300M、到期在次日 09:00），原来的
   // `remain > 0 ? 有效 : 已过期` 会把「用完了」误报成「已过期」。
   const planState: PlanState | undefined = zcodePlan === undefined
-    ? undefined
+    ? (status.credits !== undefined ? 'none' : undefined)
     : zcodePlan.remain > 0
       ? 'active'
       : zcodePlan.expiredAt !== undefined && Date.parse(zcodePlan.expiredAt) <= Date.now()
@@ -96,7 +100,7 @@ export function deriveCardView({ t, variant, status, probe }: CardViewInputs): C
   const isPlanActive = planState === 'active'
   const planStateLabel = planState === undefined
     ? undefined
-    : t(planState === 'active' ? 'codingPlanActive' : planState === 'expired' ? 'codingPlanExpired' : 'planQuotaExhausted')
+    : t(planState === 'active' ? 'codingPlanActive' : planState === 'expired' ? 'codingPlanExpired' : planState === 'none' ? 'planNoQuota' : 'planQuotaExhausted')
   const displayPlanName = isStartPlanCard ? (zcodePlanName ?? t('startPlanLabel')) : zcodePlanName
 
   // 卡头摘要：已登录身份 + 当前积分/套餐状态，收起态下也要一眼看到。
@@ -104,9 +108,12 @@ export function deriveCardView({ t, variant, status, probe }: CardViewInputs): C
     isZCode
       ? [
           label,
+          // 兜底值不能说谎：查到了没额度说「暂无额度」，没查到说「状态未知」，
+          // 只有真有剩余额度才说「有效」（此前 `?? Active` 让未领取/全过期
+          // 的 Start Plan 卡头显示灰色「有效」，而 pill 对同一数据直接不渲染）。
           displayPlanName !== undefined
-            ? `${displayPlanName} · ${planStateLabel ?? t('codingPlanActive')}`
-            : (status.credits !== undefined ? t('codingPlanActive') : undefined),
+            ? `${displayPlanName} · ${planStateLabel ?? t('planStateUnknown')}`
+            : planStateLabel ?? (status.credits !== undefined ? t('planNoQuota') : undefined),
         ].filter(part => part !== undefined).join(' · ')
       : [
           label,

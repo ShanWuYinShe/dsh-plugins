@@ -35,7 +35,9 @@ describe('modelBadge helper', () => {
     })
   })
 
-  it('assigns neutral tone badge for regular credits multiplier', () => {
+  it('returns no badge for a plain credits multiplier (the name already carries it)', () => {
+    // 费率已经拼在展示名后缀上（`GLM-5.3 · x0.79`）；若再给一个同文案的
+    // 中性徽标，宿主选择器会在同一行把同一个费率渲染两遍。
     const info: WorkBuddyModelInfo = {
       id: 'glm-5.3',
       name: 'GLM-5.3',
@@ -45,10 +47,7 @@ describe('modelBadge helper', () => {
       billing: { free: false, credits: 'x0.79' },
     }
     const badge = modelBadge(info)
-    expect(badge).toEqual({
-      text: 'x0.79',
-      tone: 'neutral',
-    })
+    expect(badge).toBeUndefined()
   })
 
   it('returns undefined when billing has no free/badge/credits info', () => {

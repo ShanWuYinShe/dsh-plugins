@@ -62,6 +62,17 @@ export interface WorkBuddyElectronProduct {
     displayNamePattern: RegExp
     exeBasename: string
     defaultPathSegments?: readonly string[]
+    /**
+     * Versioned install layout first seen in WorkBuddy 5.12.3: the top-level
+     * exe becomes a launcher stub and the real Electron (with `version` and
+     * `resources/app.asar`) lives under `versions/<product-version>/`.
+     * Only set where this layout has been measured; other products stay on
+     * the legacy single-directory layout.
+     */
+    versioned?: {
+      exeBasename: string
+      versionsDirName: string
+    }
   }
 }
 
@@ -137,6 +148,12 @@ export const WORKBUDDY_VARIANTS: readonly WorkBuddyVariant[] = [
         exeBasename: 'workbuddy.exe',
         // Measured 5.6.2 install layout: %LOCALAPPDATA%/Programs/WorkBuddy.
         defaultPathSegments: ['Programs', 'WorkBuddy', 'WorkBuddy.exe'],
+        // Measured 5.12.3: %LOCALAPPDATA%/Programs/WorkBuddy is a launcher
+        // stub; the Electron helper is versions/<version>/WorkBuddy-app.exe.
+        versioned: {
+          exeBasename: 'workbuddy-app.exe',
+          versionsDirName: 'versions',
+        },
       },
     },
     desktopFilename: 'workbuddy-desktop.info',

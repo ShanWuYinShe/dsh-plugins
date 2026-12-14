@@ -84,6 +84,11 @@ export interface WorkBuddyShimOptions {
    * the channel opens again. Optional: a shim without a ledger still proxies.
    */
   rateLimits?: RateLimitRecorder
+  /**
+   * 请求体上限（字节）。默认取 shim-http 的 64MB；只供测试用小上限走同一条
+   * 413 路径，生产装配不要设置。
+   */
+  bodyLimitBytes?: number
 }
 
 /**
@@ -271,6 +276,9 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
         // 超限是客户端错误:按语义回 413(probe-route 同场景同口径),
         // 落进兜底 500 会把排障方向带偏到"服务端内部错误"。
         if (!res.headersSent) {
+          // 请求体没读完就回 413：按 HTTP 语义显式关闭连接，别让客户端继续
+          // 推剩余字节再等一个不会来的响应。
+          res.setHeader('Connection', 'close')
           // 尾斜杠变体与 401 分支/路由匹配同口径:SDK 会带查询串或尾斜杠。
           const errPath = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
           if (errPath === '/v1/messages' || errPath === '/v1/messages/') {
@@ -302,7 +310,7 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       return
     }
 
-    const raw = (await readBody(req)).toString('utf8')
+    const raw = (await readBody(req, options.bodyLimitBytes)).toString('utf8')
     // 「默认」档的回落（见 reasoning-default.ts）：模型没有非思考状态时，「不发字段」
     // 等于让上游按自身默认跑——实测表现为完全不返回思考内容。这里补上 high（没有
     // high 则可用档位里的最高一档）；请求本来带了显式档位时一个字都不动。
@@ -381,7 +389,7 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       return
     }
 
-    const raw = (await readBody(req)).toString('utf8')
+    const raw = (await readBody(req, options.bodyLimitBytes)).toString('utf8')
     // Anthropic 通道的「默认」档回落（见 reasoning-default.ts）：与 OpenAI 通道同一
     // 规则，只是表达成 thinking 预算对象——形状与算式对齐 pi-ai 显式选该档位时的行为。
     const prepared = applyDefaultThinking(

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WorkBuddyCredentialStore } from '../src/auth.js'
 import { WorkBuddyCatalog, FALLBACK_WORKBUDDY_MODELS } from '../src/catalog.js'
-import { createWorkBuddyShim, type WorkBuddyShim } from '../src/shim.js'
+import { createWorkBuddyShim, type WorkBuddyShim, type WorkBuddyShimOptions } from '../src/shim.js'
 import { CN_VARIANT } from '../src/variants.js'
 import type { WorkBuddyChatResult } from '../src/upstream.js'
 
@@ -57,7 +57,7 @@ function rawRequest(options: {
   })
 }
 
-async function startShim(upstreamResponse: () => WorkBuddyChatResult): Promise<Harness> {
+async function startShim(upstreamResponse: () => WorkBuddyChatResult, extra: Partial<WorkBuddyShimOptions> = {}): Promise<Harness> {
   const dir = await mkdtemp(join(tmpdir(), 'wb-shim-'))
   CLEANUP.push(() => rm(dir, { recursive: true, force: true }))
   const desktop = join(dir, 'workbuddy-desktop.info')
@@ -81,6 +81,7 @@ async function startShim(upstreamResponse: () => WorkBuddyChatResult): Promise<H
     kind: 'workbuddy',
     store,
     catalog: new WorkBuddyCatalog(),
+    ...extra,
     client: {
       async chatStream(_credential, bodyJson): Promise<WorkBuddyChatResult> {
         harness.upstreamBodies.push(bodyJson)
@@ -94,6 +95,21 @@ async function startShim(upstreamResponse: () => WorkBuddyChatResult): Promise<H
 }
 
 describe('WorkBuddy shim', () => {
+  it('请求体超限：客户端收到 413（而不是 ECONNRESET），并按语义关闭连接', async () => {
+    // 此前 readBody 超限先 req.destroy() 再 reject：socket 在 handler 写 413
+    // 之前就被掐断，客户端只看到连接重置，排障方向被带偏。
+    const harness = await startShim(() => ({ ok: false, status: 500, kind: 'server', message: 'unused' }), { bodyLimitBytes: 16 })
+    const response = await fetch(`${harness.shim.baseUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: `Bearer ${harness.shim.token()}` },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'x'.repeat(64) }] }),
+    })
+    expect(response.status).toBe(413)
+    expect(response.headers.get('connection')).toBe('close')
+    const payload = await response.json() as { error: { code?: string } }
+    expect(payload.error?.code).toBe('body_too_large')
+  })
+
   it('lists the catalog on /v1/models', async () => {
     const harness = await startShim(() => ({ ok: false, status: 500, kind: 'server', message: 'unused' }))
     const response = await fetch(`${harness.shim.baseUrl()}/v1/models`, {

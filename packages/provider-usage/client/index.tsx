@@ -47,7 +47,7 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -62,7 +62,7 @@ import type { ProviderUsagePillInjected, ProviderUsageSeat } from './pill-types.
 /** 本包拥有的 locale 命名空间（dictionary 与绑定共用同一个键）。 */
 const LOCALE_NAMESPACE = 'providerUsage'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Provider-usage pill copy. */
     [LOCALE_NAMESPACE]: ProviderUsageLocaleKey

@@ -9,7 +9,6 @@
 
 import {
   buttonStyle,
-  chevronStyle,
   dividerStyle,
   modelTableStyle,
   modelThStyle,
@@ -18,6 +17,7 @@ import {
   summaryToggleStyle,
 } from './config-styles.js'
 import { catalogSourceKey } from './config-types.js'
+import { ChevronIcon } from './ChevronIcon.js'
 import { ModelRow } from './ModelRow.js'
 import type { VariantCardView } from './useVariantCard.js'
 
@@ -43,11 +43,12 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
+                className="wb-btn"
                 style={summaryToggleStyle}
                 aria-expanded={modelsOpen}
                 onClick={() => { setModelsOpen(!modelsOpen) }}
               >
-                <span aria-hidden="true" style={{ ...chevronStyle, fontSize: 14, transform: modelsOpen ? 'rotate(180deg)' : 'none' }}>⌄</span>
+                <ChevronIcon open={modelsOpen} size={14} />
                 <span>{t('modelsCount', { n: status.models.length })}</span>
               </button>
               {(status.excludedCount ?? 0) > 0 ? (
@@ -104,6 +105,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                         t={t}
                         efforts={effortsOf(row)}
                         even={i % 2 === 1}
+                        busy={busy}
                         onRefresh={() => { void refreshWithCatalog() }}
                         onDelete={modelId => { void deleteModel(modelId) }}
                       />
@@ -121,11 +123,12 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
               <div style={{ ...summaryHeadStyle, gap: 8 }}>
                 <button
                   type="button"
+                  className="wb-btn"
                   style={summaryToggleStyle}
                   aria-expanded={excludedOpen}
                   onClick={() => { setExcludedOpen(!excludedOpen) }}
                 >
-                  <span aria-hidden="true" style={{ ...chevronStyle, fontSize: 14, transform: excludedOpen ? 'rotate(180deg)' : 'none' }}>⌄</span>
+                  <ChevronIcon open={excludedOpen} size={14} />
                   <span>{t('excludedSectionTitle', { n: excludedModels.length })}</span>
                 </button>
               </div>
@@ -150,6 +153,7 @@ export function VariantCardModels({ card }: { card: VariantCardView }): React.Re
                           t={t}
                           efforts={effortsOf(row)}
                           even={i % 2 === 1}
+                          busy={busy}
                           onRestore={modelId => { void restoreModel(modelId) }}
                         />
                       ))}

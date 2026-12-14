@@ -117,7 +117,6 @@ async function renderCard(variant: WorkBuddyCardVariant, status: SignedIn, open 
     open,
     onToggle: vi.fn(),
     fetchStatus: async () => status,
-    applyStatus: vi.fn(),
   }))
 }
 
@@ -412,7 +411,7 @@ describe('VariantsPage：未登录提示与重试', () => {
     expect(refresh, '再次展开后额度区应有刷新按钮').toBeDefined()
     await act(async () => { refresh!.click() })
     await vi.waitFor(() => { expect(probed, '刷新动作应真的发出控制请求').toBe(true) }, { timeout: 5_000 })
-    // 页面不因轮询崩溃即可：回写路径（applyStatus）已在 waitCatalogLive 内执行。
+    // 页面不因轮询崩溃即可：回写路径（fetchForCard 的纪元守卫）已在 waitCatalogLive 内执行。
     expect(text()).toContain('已登录：tester')
   })
 

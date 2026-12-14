@@ -1,3 +1,58 @@
+## 0.4.37 (2026-12-14)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-rc.2，并向后兼容 0.3.0-alpha.1**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-rc.2`；`engines.dsh` → **同线兼容范围** `>=0.3.0-alpha.1 <0.3.1-0`（对照 alpha.1 → rc.1 → rc.2 的公共类型/导出 diff：本包使用的面无破坏性变更；第三方运行时依赖零漂移）；
+  * 底层依赖同步宿主转正：`@deepseek-ai/cordis` → `~4.2.0`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0`、`@deepseek-ai/schemastery` → `~3.20.0`（与 alpha.4 版 `lib/` 逐字节一致）；
+  * 隔离实例验证：0.3.0-rc.2 与 0.3.0-alpha.1（旧宿主）两套环境、本地 link 安装本版均通过——插件卡片在册且启用，0.3.0-rc.2 环境下设置页预设写入/保存/回读/清空闭环正常，控制台与宿主日志零报错。
+
+## 0.4.37-alpha.4 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更、且为跨基础号升级，按精确基线发布，不再兼容 0.2.3 线）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；
+  * Typert 工件按新宿主契约重新生成（生成器与协议包本身无规则变化，本包工件与上一版字节一致）；宿主 `SandboxPolicyService` 新增 `contextPolicy` 只改模型可见的政策文本（执行 host 独占模式下不再列出额外根），本包包装的 `resolve()` 强制执行路径不变；
+  * 0.3.0-alpha.1 隔离实例验证设置卡片：预设 `~/.npm` 保存成功（「已保存，下次沙盒调用生效」）且回读一致，随后清空恢复并复验删除路径，控制台与宿主日志零报错。
+
+## 0.4.37-alpha.3 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * 宿主 alpha.4 的沙盒面以加法为主（新增 `remoteSandboxPolicy`、escalation 文案带执行环境），本插件使用的 `SandboxExecutionPolicy` / `canonicalPath` / `writableRoots` 契约未变；
+  * Typert 工件按新宿主契约重新生成；0.2.3-alpha.4 隔离实例验证设置卡片读取与保存链路正常（保存后写入 profile `cordis.patch.yml`），控制台与宿主日志零报错。
+
+## 0.4.37-alpha.2 (2026-11-30)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.3（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.3`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（已在 0.2.3-alpha.2 隔离实例验证装载与核心链路）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.2`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.2`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.2`；
+  * 宿主 `dsh-sandbox` 的 escalation 语义调整（请求更弱目标由报错改为 no-op），本插件只使用 `canonicalPath` / `writableRoots` / `SandboxExecutionPolicy`，不受影响；Typert 工件按新宿主契约重新生成，隔离实例验证配置读写链路正常。
+
+## 0.4.37-alpha.1 (2026-11-22)
+
+### 优化
+
+* **严格对齐 DSH 0.2.3 宿主 Node.js 运行时契约**：
+  * 清除对旧版 Node.js（24.9.0-24.22.2）的向后兼容声明，`engines.node` 严格提升为官方规范 `^24.22.3 || >=26.13.1`（包含内置 undici 安全漏洞补丁）；
+  * 确认零向后兼容残留，保持精确构建基线 `engines.dsh: 0.2.3-alpha.2`。
+
+## 0.4.37-alpha.0 (2026-11-22)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.2（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.2`，`engines.dsh` → 精确构建基线 `0.2.3-alpha.2`；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.1`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.1`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.1`；
+  * 宿主 0.2.3-alpha.2 沙盒与 Typert 契约无破坏性变更。
+
 ## 0.4.36 (2026-11-19)
 
 ### 优化

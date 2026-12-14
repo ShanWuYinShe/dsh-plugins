@@ -12,7 +12,6 @@ import { useState } from 'react'
 import type { WorkBuddyConfigPageInjected, WorkBuddyCardVariant, CardStatus } from './config-types.js'
 import {
   nameStyle,
-  chevronStyle,
   descriptionStyle,
   buttonStyle,
   hintStyle,
@@ -21,6 +20,7 @@ import {
   signedOutBodyStyle,
   dotStyle,
 } from './config-styles.js'
+import { ChevronIcon } from './ChevronIcon.js'
 
 /** One collapsed row per signed-out (or unreadable) variant. */
 export function SignedOutRow({ t, variant, status, onRetry }: {
@@ -47,7 +47,7 @@ export function SignedOutRow({ t, variant, status, onRetry }: {
         <span style={{ ...descriptionStyle, flex: 1, minWidth: 0, whiteSpace: open ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: open ? 'clip' : 'ellipsis' }}>
           {status.status === 'loading' ? t('loading') : status.status === 'error' ? t('loadFailedShort') : t('signedOut')}
         </span>
-        <span aria-hidden="true" style={{ ...chevronStyle, fontSize: 14, transform: open ? 'rotate(180deg)' : 'none' }}>⌄</span>
+        <ChevronIcon open={open} size={14} />
       </button>
       {open ? <div style={signedOutBodyStyle}>
         <p style={hintStyle}>{detail}</p>

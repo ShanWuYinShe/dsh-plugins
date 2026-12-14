@@ -12,8 +12,9 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
 import { CACHE_DIRNAME } from './catalog-store.js'
 import { ANYCONNECT_VERSION } from './version.js'
@@ -57,7 +58,9 @@ export async function writeHostHeartbeat(): Promise<void> {
   try {
     // 2026-10-11 起落点在 cache 子目录：全新 home 首次写入时目录尚不存在。
     await mkdir(dirname(workbuddyHostHeartbeatPath()), { recursive: true })
-    await writeFile(workbuddyHostHeartbeatPath(), JSON.stringify(document), 'utf8')
+    // 原子写：裸 writeFile 的「先截断再写」窗口里，CLI 恰好读到会得到半截 JSON
+    // 而报「heartbeat missing」——与同仓其余落盘同一口径。
+    await writeFileAtomic(workbuddyHostHeartbeatPath(), JSON.stringify(document), { mode: 0o600 })
   } catch {
     // Non-fatal: the CLI status will show "heartbeat missing".
   }

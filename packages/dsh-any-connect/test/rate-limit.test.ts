@@ -277,6 +277,13 @@ describe('parseResetMessage', () => {
       .toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
   })
 
+  it('ISO 的 Z / 裸 UTC 是零偏移：不再按 UTC+8 反解早 8 小时', () => {
+    expect(parseResetMessage('will reset at 2026-10-30T06:20:02Z', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+    expect(parseResetMessage('reset at 2026-10-30 06:20:02 UTC', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+    // 带偏移的 UTC+8 仍按偏移读，不被 Z 规则吞掉。
+    expect(parseResetMessage('reset at 2026-10-30T14:20:02 (UTC+8)', MESSAGE_NOW)).toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
+  })
+
   it('正文有多个时刻时优先取 reset 附近的那个', () => {
     expect(parseResetMessage('started 2026-10-30 10:00:00, your usage will reset at 2026-10-30 14:20:02 UTC+8', MESSAGE_NOW))
       .toBe(Date.UTC(2026, 9, 30, 6, 20, 2))
@@ -429,6 +436,14 @@ describe('observeRateLimits', () => {
     expect(observeRateLimits({ provider: 'x', status: 500, kind: 'server' })).toEqual([])
     expect(observeRateLimits({ provider: 'x', status: 401, kind: 'session_dead' })).toEqual([])
     expect(observeRateLimits({ provider: 'x', status: 402, kind: 'hard_credit' })).toEqual([])
+  })
+
+  it('状态码 429/403 不绕过分类：欠费、权益拒绝、封禁都不是限流', () => {
+    // 同一个 429/403 里混着不可重试的处境；按状态码入台账会让 pill 对它们
+    // 显示「限流中 · 某时恢复」，用户白等一个不会来的恢复时刻。
+    expect(observeRateLimits({ provider: 'x', status: 429, kind: 'hard_credit' })).toEqual([])
+    expect(observeRateLimits({ provider: 'x', status: 403, kind: 'auth_forbidden' })).toEqual([])
+    expect(observeRateLimits({ provider: 'x', status: 429, kind: 'session_dead' })).toEqual([])
   })
 
   it('一条响应里的多条策略各生成一条观测（策略字段透传）', () => {

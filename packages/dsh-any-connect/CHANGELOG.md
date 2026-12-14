@@ -1,3 +1,104 @@
+## 0.5.8 (2026-12-14)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-rc.2，并向后兼容 0.3.0-alpha.1**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-rc.2`；`engines.dsh` → **同线兼容范围** `>=0.3.0-alpha.1 <0.3.1-0`（对照 alpha.1 → rc.1 → rc.2 的公共类型/导出 diff：本包使用的面无破坏性变更，宿主仅在插件管理器新增 `openItem` 与 `plugins.item.control` 插槽两个增量项；第三方运行时依赖零漂移，`zod` 仍为 4.6.6）；
+  * 底层依赖同步宿主转正：`@deepseek-ai/cordis` → `~4.2.0`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0`、`@deepseek-ai/schemastery` → `~3.20.0`（与 alpha.4 版 `lib/` 逐字节一致）；`@earendil-works/pi-ai` 保持 `~1.9.0`（lock 解析 1.9.1，与宿主 `dsh-llm-pi-ai` 的 `^1.9.0` 共用同一实例，不跟进 1.10.0）；
+  * `lib/bin.js` 自包含闭包随基线同步至 `0.3.0-rc.2`，`THIRD_PARTY_NOTICES.md` 同步；
+  * 隔离实例验证：0.3.0-rc.2 与 0.3.0-alpha.1（旧宿主）两套环境、本地 link 安装本版均通过——插件卡片在册且启用，模型选择器 ZCode 与 WorkBuddy 分组及倍率/额度徽标真实渲染，三渠道 status 接口均为 signed-in 且目录 live，控制台与宿主日志零报错。
+
+## 0.5.8-alpha.7 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更——`dsh-session-projection-cache` 删除已解码读面，详见 session-archive 本轮说明——按精确基线发布，不再兼容 0.2.3 线；0.3.0 线此前无已发布的 alpha）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；`@earendil-works/pi-ai` → `~1.9.0`（lock 解析 1.9.1；1.10.0 发布于宿主 0.3.0-alpha.1 之后、宿主未覆盖，不跟进）；
+  * 对照宿主升级指南 `v0.2.3-alpha.4` 节 22 条与新旧公共类型/导出 diff，本包使用的面无破坏性变更；两项行为变化已确认口径：宿主 `PiAiAdapter` 新增 `imageRequestPricing` 默认图片估算（本包继承基类默认，图片模型的价格预览数值随宿主口径）、`dsh-storage-json` per-record 改紧凑 JSON 写入（读取兼容旧 pretty 文件，本包状态存储不受影响）；
+  * `THIRD_PARTY_NOTICES.md` 按新 bin 闭包同步组件版本；0.3.0-alpha.1 隔离实例验证：模型选择器真实渲染 ZCode 分组（GLM-5.3 等带倍率与额度徽标）与 WorkBuddy AI 分组多模型，控制台与宿主日志零报错。
+
+## 0.5.8-alpha.6 (2026-12-08)
+
+### 修复
+
+* **支持 WorkBuddy 5.12.3+ 版本化安装布局的凭据读取**：
+  * **根因**：WorkBuddy 5.12.3 起把顶层 `WorkBuddy.exe` 改成 545KB 激活/启动 stub，不再带 `version` 与 `resources/app.asar`，也不透传 `-e`；插件的 at-rest 凭据 helper 仍指向该 stub，`loggerGet()` 拿不到 `{version:1,atRestSecretKey}` payload，加密桌面凭据被判未登录（`doctor: signed-out`）。真正的 Electron 位于 `versions/<version>/WorkBuddy-app.exe`；
+  * 新增 `src/windows-versioned-electron.ts`：从顶层候选定位版本化真实 Electron，校验 exe / version / `resources/app.asar`（asar 用 readdir 而非 stat，沿用 #66 的 Electron 宿主拦截教训），多版本按语义最高选择；仅对声明 `versioned` 布局的 product（当前 CN）启用，旧版单目录布局与 WorkBuddy AI 版零影响；
+  * `variants.ts` 的 CN windows profile 增加可选 `versioned` 描述；`resolveElectronPath` 与注册表 DisplayIcon 候选在执行 helper 前升级为版本化 exe（显式 env 与已发现路径优先级不变）；`doctor` 无 helper 提示补上 5.12.3+ 应指向版本化 exe 的说明；
+  * WSLENV 注入与信封密码学层经两路独立取证确认无需改动；
+  * 补 7 个单测（版本选择、旧布局兼容、损坏目录、大小写、产品隔离等）并登记覆盖率基线；
+  * 真机（WSL2 + WorkBuddy 5.12.3 真实加密凭据）验证：`doctor` / `status` 从 `signed-out` 变为 `signed-in`，拿到 credits 与域名；`bun run test:ci` 全绿（2179 passed / 1 skipped）。
+
+## 0.5.8-alpha.5 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * `@earendil-works/pi-ai` 随宿主升到 1.8.0（声明 range 改为 `^1.8.0`，与宿主 `dsh-llm-pi-ai` 共用同一实例，无重复副本）；
+  * 宿主把浏览器模型目录的类型面迁到新增的 `@deepseek-ai/dsh-api-settings-controller`（`dsh-api-session-controller` 的 `modelCatalog`、`dsh-api-remotes/client` 的 `ModelCatalog` 移除），本插件只向 LLM registry 注册 provider、由宿主构建目录，无需改动；
+  * bin 自包含闭包随宿主升级（cordis / cosmokit / schemastery alpha.3、`dsh-*` alpha.4），`THIRD_PARTY_NOTICES.md` 同步；
+  * 0.2.3-alpha.4 隔离实例（全新 `DSH_HOME`、web profile、本地 link 安装）验证：插件卡片与配置页渲染正常（WorkBuddy 变体卡加载 18 个模型）、模型选择器显示 WorkBuddy / ZCode 分组与倍率徽标、真实会话请求与回复正常，控制台与宿主日志零报错。
+
+## 0.5.8-alpha.4 (2026-11-30)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.3（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.3`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（已在 0.2.3-alpha.2 隔离实例验证装载与核心链路）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.2`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.2`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.2`；
+  * `@earendil-works/pi-ai` 随宿主升到 1.7.0（声明 range `^1.3.0` 不变，与宿主 `dsh-llm-pi-ai` 共用同一实例，无重复副本）；
+  * 宿主 `dsh-llm-pi-ai` 新增 provider row（`ProviderRowConfig` / `rowProfile` / `./provider` 导出）、`dsh-llm` 新增 `isModelInCatalog` 与 `INVALID_TOOL_ARGUMENTS` 错误码，均为加法变更，本插件无需改动；
+  * 跟随宿主约定，`@deepseek-ai/dsh-client-ui-slots` 的类型导入与 `declare module` 增强迁到 `/client` 子路径（宿主已把该包类型面迁到 `lib/types/client`，根导出上的 `types` 仅为兼容残留）；纯类型改动，无运行时影响；
+  * bin 自包含闭包随宿主升级（cordis / cosmokit / schemastery alpha.2、`dsh-*` alpha.3），`THIRD_PARTY_NOTICES.md` 同步。
+
+## 0.5.8-alpha.3 (2026-11-23)
+
+### 修复
+
+* **发现 ZCode 4.0 热更新上架的 GLM-5.4 模型**：
+  * **根因**：ZCode 4.0 起通过远端 release 热更新用户数据目录下的 provider 配置
+    （`~/.zcode/v2/runtime/provider/<platform>-<arch>/<version>/<endpoint>/zcode-builtin.json`，实测 revision 48），
+    新上架的 GLM-5.4 只出现在该缓存的 `builtinModelIds`；安装目录静态副本停留在发版时的 revision 44（无 5.4）。
+    插件原先只读静态副本，导致客户端可选、插件模型选择框却看不到 5.4；
+  * **修复**：白名单读取优先级改为「运行时热更新缓存 > 安装目录静态副本」，递归扫描并按 semver 取最高版本；
+    macOS/Windows/Linux/WSL 均覆盖；显式 `zcodeBuiltinConfig` / `ZCODE_BUILTIN_CONFIG` 仍为最高优先级；
+  * **模型目录**：`FALLBACK_ZCODE_MODELS` 增加 GLM-5.4（1M 上下文 / 128K 输出 / 视觉 / 150% 额度）；
+    运行时配置不可得时保守回退，不影响既有 5.3 / 5.3-Flash 展示；
+  * **验证**：`bun run test:ci` 全绿（173 文件 / 2147 用例）；DSH 0.2.3-alpha.2 隔离实例 `zcode/status`
+    的 live catalog 已包含 GLM-5.4；skill 与 README 同步记录根因与取证口径。
+
+## 0.5.8-alpha.2 (2026-11-22)
+
+### 修复
+
+* **支持 WSL 跨环境识别与解密 Windows 宿主下的 ZCode 凭据与白名单**：
+  * **凭据发现**：在 WSL 环境下自动扫描 `/mnt/c/Users/` 下真实 Windows 用户目录（排除系统保留目录），解决 WSL 默认未透传 `USERPROFILE` 且 Linux 与 Windows 用户名不一致时凭据文件定位失败的问题；
+  * **白名单发现**：在 WSL 环境下补充 Windows 端安装路径探测（涵盖系统级 `/mnt/c/Program Files/ZCode/...` 与用户级 `AppData/Local/Programs/ZCode/...`），解决 WSL 无法读取官方 Coding Plan 模型白名单（`zcode-builtin.json`）导致模型目录无法展示的问题；
+  * **`enc:v2` 解密与 Keyring 账号哈希匹配**：Windows 原生客户端存入 Keyring 时的 `account` 哈希键基于 Windows 原生路径计算；WSL 下读取到的 POSIX 挂载路径自动反转还原 Windows 反斜杠/正斜杠原生路径哈希并去重，确保与 Credential Manager 账号名一致；
+  * **WSL 跨环境 helper 调用与安全环境变量继承**：通过 `helperSpawnEnv` 将 `ELECTRON_RUN_AS_NODE/w` 注入 `WSLENV` 跨环境透传给 Windows 进程，确保 Windows 端 `ZCode.exe` 以 node 模式运行 helper 脚本，避免以 GUI 模式拉起导致超时挂起；同时严格剔除敏感凭据环境变量。
+
+## 0.5.8-alpha.1 (2026-11-22)
+
+### 优化
+
+* **严格对齐 DSH 0.2.3 宿主 Node.js 运行时契约**：
+  * 清除对旧版 Node.js（24.9.0-24.22.2）的向后兼容声明，`engines.node` 严格提升为官方规范 `^24.22.3 || >=26.13.1`（包含内置 undici 安全漏洞补丁）；
+  * 确认零向后兼容残留，保持精确构建基线 `engines.dsh: 0.2.3-alpha.2`。
+
+## 0.5.8-alpha.0 (2026-11-22)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.2（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.2`，`engines.dsh` → 精确构建基线 `0.2.3-alpha.2`；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.1`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.1`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.1`；
+  * 适配 `dsh-llm-pi-ai` 的 `ResolvedPiAiProviderProfile` 新增的 `requestImageBudgetCount` 必需配置，按宿主默认补齐 `20`（固定分摊张数）；
+  * 适配 `dsh-host-webserver` 路由认证加固，Web 状态与探针路由显式声明 `auth: 'anonymous'`，支持免登录态环回访问；
+  * 独立 CLI `lib/bin.js` 自包含闭包同步宿主版本，并补齐新增内联包 `@deepseek-ai/dsh-error@0.2.3-alpha.2` 的许可告知。
+
 ## 0.5.7 (2026-11-19)
 
 ### 优化

@@ -10,7 +10,7 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { regionOf } from './upstream.js'
-import { errorMessage } from './values.js'
+import { errorMessage, safeMessage } from './values.js'
 import type { WorkBuddyVariant } from './variants.js'
 import {
   atRestKeyProviderFor,
@@ -234,7 +234,8 @@ export class WorkBuddyCredentialStore {
         : reasonCodeOf(error)
       return {
         state: 'signed-out',
-        reason: errorMessage(error),
+        // reason 会经 web-status 原样透到浏览器：与其它出口同一脱敏口径。
+        reason: safeMessage(error),
         ...reasonCode === undefined ? {} : { reasonCode },
       }
     }

@@ -8,7 +8,7 @@
  */
 
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   WORKBUDDY_AI_PROBE_PATH,
   WORKBUDDY_AI_STATUS_PATH,

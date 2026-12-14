@@ -16,7 +16,7 @@
  */
 
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelDirectory, ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 // 仅加载 resources 对 GlobalStandardProps 的 useResource 合并声明。
 import type {} from '@deepseek-ai/dsh-client-resources/client'

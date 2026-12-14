@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { deadlineSignal, withTimeout } from '../src/timeout.js'
 
@@ -37,19 +37,32 @@ describe('deadlineSignal（宿主 dsh-timeout）', () => {
   })
 
   it('dispose 后 timer 不再触发', async () => {
-    const handle = await deadlineSignal(undefined, 15, 'TEST_CODE')
-    handle.dispose()
-    await sleep(60)
-    expect(handle.signal.aborted).toBe(false)
+    // 假时钟替代「睡 60ms 再断言没发生」：推进过原超时点后仍不 abort 才是结论，
+    // 且不依赖墙钟——固定 sleep 的负向断言在慢机器上只是假绿。
+    vi.useFakeTimers()
+    try {
+      const handle = await deadlineSignal(undefined, 15, 'TEST_CODE')
+      handle.dispose()
+      await vi.advanceTimersByTimeAsync(60)
+      expect(handle.signal.aborted).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('非正超时时不设 timer，只融合上游取消（宿主 sentinel 语义）', async () => {
-    const upstream = new AbortController()
-    const handle = await deadlineSignal(upstream.signal, 0, 'TEST_CODE')
-    expect(handle.signal).toBe(upstream.signal)
-    handle.dispose()
-    await sleep(20)
-    expect(upstream.signal.aborted).toBe(false)
+    vi.useFakeTimers()
+    try {
+      const upstream = new AbortController()
+      const handle = await deadlineSignal(upstream.signal, 0, 'TEST_CODE')
+      expect(handle.signal).toBe(upstream.signal)
+      handle.dispose()
+      // 断言「没有新增未决定的定时器」，而不是睡 20ms 看它没 abort。
+      expect(vi.getTimerCount()).toBe(0)
+      expect(upstream.signal.aborted).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -14,7 +14,7 @@ import type { WorkBuddyConfigPageInjected } from './config-types.js'
 import { useVariantsPage } from './useVariantsPage.js'
 
 export function VariantsPage({ t }: { t: WorkBuddyConfigPageInjected['t'] }): React.ReactNode {
-  const { anySignedIn, applyOne, fetchOne, loaded, openIds, retryOne, statuses, toggleOpen } = useVariantsPage(t)
+  const { anySignedIn, fetchForCard, loaded, openIds, retryOne, statuses, toggleOpen } = useVariantsPage(t)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -30,8 +30,7 @@ export function VariantsPage({ t }: { t: WorkBuddyConfigPageInjected['t'] }): Re
               status={status}
               open={openIds.has(variant.id)}
               onToggle={() => toggleOpen(variant.id)}
-              fetchStatus={signal => fetchOne(variant, signal)}
-              applyStatus={next => applyOne(variant.id, next)}
+              fetchStatus={signal => fetchForCard(variant, signal)}
             />
           )
         }
