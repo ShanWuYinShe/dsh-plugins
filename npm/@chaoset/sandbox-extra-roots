@@ -4,9 +4,44 @@
   "license": "MIT",
   "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/sandbox-extra-roots#readme",
   "dist-tags": {
-    "latest": "0.4.36"
+    "latest": "0.4.37"
   },
   "versions": {
+    "0.4.37": {
+      "name": "@chaoset/sandbox-extra-roots",
+      "version": "0.4.37",
+      "description": "DSH host plugin: extra writable roots for the workspace-write sandbox (Seatbelt/bwrap/Landlock profiles and the fs fence)",
+      "license": "MIT",
+      "engines": {
+        "dsh": ">=0.3.0-alpha.1 <0.3.1-0",
+        "node": "^24.22.3 || >=26.13.1"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/sandbox-extra-roots#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/sandbox-extra-roots"
+      },
+      "keywords": [],
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-ui-renderer",
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-api-remotes"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/sandbox-extra-roots-v0.4.37/chaoset-sandbox-extra-roots-0.4.37.tgz",
+        "integrity": "sha512-p48n9bYp2uvtoTA6MotJw4QPDEJYPZmBX62jRamEYNJQ80Wsk9ODzH5FPE3JEXPsNdL8JMB8e1aVLuA8hGG4gg==",
+        "shasum": "27cd58775f97e5946c5b003bdda8c5fcfa769612"
+      }
+    },
     "0.4.37-alpha.4": {
       "name": "@chaoset/sandbox-extra-roots",
       "version": "0.4.37-alpha.4",
@@ -1701,6 +1736,7 @@
     }
   },
   "time": {
+    "0.4.37": "2026-12-14T13:09:44.000Z",
     "0.4.37-alpha.4": "2026-12-12T06:30:15.000Z",
     "0.4.37-alpha.3": "2026-12-06T16:32:10.000Z",
     "0.4.37-alpha.2": "2026-11-30T05:03:07.000Z",
