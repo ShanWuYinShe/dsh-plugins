@@ -32,16 +32,17 @@ const WORKBUDDY_STREAM_IDLE_TIMEOUT_MS = 300_000
  * requires them. They bound requests to models whose catalog
  * entry declares `supportsImages`; text-only models never receive images.
  *
- * 0.2.2 线起（alpha.3 引入、rc.1 同口径）`ResolvedPiAiProviderProfile` 还要求两个计数维度（宿主默认值
- * 50 / 10：`dsh-llm-pi-ai` config.ts 的 `DEFAULT_MAX_REQUEST_IMAGES` /
- * `DEFAULT_IMAGE_OFFLOAD_COUNT_QUANTUM`，两者未从包入口再导出）：保留图片超过
- * 50 张的请求会以 `IMAGE_OFFLOAD_REQUIRED` 失败并提示需要卸载的最旧张数。
+ * 0.2.2 线引入计数维度（maxRequestImages 50 / imageOffloadCountQuantum 10）。
+ * 0.2.3 线（alpha.1 起）`ResolvedPiAiProviderProfile` 还要求固定分摊张数
+ * `requestImageBudgetCount`（宿主默认值 20：`dsh-llm-pi-ai` config.ts 的
+ * `DEFAULT_REQUEST_IMAGE_BUDGET_COUNT`）。
  * 插件沿用同一默认，与宿主自家 pi-ai profile 的行为一致。
  */
 const REQUEST_IMAGE_BUDGETS = {
   maxRequestImageBytes: 20_971_520,
   maxRequestImages: 50,
   imageOffloadCountQuantum: 10,
+  requestImageBudgetCount: 20,
   requestImagePixelBudget: 4_194_304,
   requestImageMaxBytes: 1_048_576,
 } as const
@@ -352,17 +353,20 @@ export function createWorkBuddyAdapter(options: WorkBuddyAdapterOptions): WorkBu
 /**
  * Short provider-authored badge for one model (DSH 0.2.2 `LlmModelInfo.badge`).
  *
- * Same decision as the name suffix — see {@link billingLabel} — re-encoded as
- * localized text plus a tone so the native selector can render it directly.
+ * Only facts the model name cannot carry get a badge: free and upstream
+ * promotion labels are localized text, while the plain credits multiplier is
+ * already the name suffix (see {@link withRate}). Returning the multiplier
+ * here as well made the native selector render one rate twice — once inside
+ * `name`, once as the badge — so a plain rate yields no badge.
  *
  * @param info - that model's catalog entry.
- * @returns the badge, or undefined when the catalog discloses no billing data.
+ * @returns the badge, or undefined when neither free nor a promotion applies.
  */
 export function modelBadge(info: WorkBuddyModelInfo): LlmModelBadge | undefined {
-  const { free, promo, rate } = billingFacts(info)
+  const { free, promo } = billingFacts(info)
   if (free) return { text: { en: 'Free', zh: '免费' }, tone: 'success' }
   if (promo !== undefined) return { text: { en: promo, zh: promo }, tone: 'info' }
-  return rate === undefined ? undefined : { text: rate, tone: 'neutral' }
+  return undefined
 }
 
 /**

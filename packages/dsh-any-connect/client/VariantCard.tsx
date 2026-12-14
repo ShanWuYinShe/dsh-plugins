@@ -9,6 +9,7 @@
  * @module dsh-any-connect/client/VariantCard
  */
 
+import { useId } from 'react'
 import {
   cardStyle,
   headerStyle,
@@ -16,11 +17,11 @@ import {
   nameRowStyle,
   nameStyle,
   summaryStyle,
-  chevronStyle,
   cardBodyStyle,
   errorStyle,
   dotStyle,
 } from './config-styles.js'
+import { ChevronIcon } from './ChevronIcon.js'
 import type { CardStatus, WorkBuddyCardVariant, WorkBuddyConfigPageInjected } from './config-types.js'
 import type { WorkBuddyWebStatus } from '../src/status-paths.js'
 import { useVariantCard, type VariantCardView } from './useVariantCard.js'
@@ -33,12 +34,15 @@ export function VariantCard(props: {
   status: Extract<CardStatus, { status: 'signed-in' }>
   open: boolean
   onToggle: () => void
-  /** Re-read this variant's status document (caller owns state updates). */
+  /** Re-read this variant's status document (caller owns state updates and the request epoch). */
   fetchStatus: (signal?: AbortSignal) => Promise<WorkBuddyWebStatus>
-  applyStatus: (next: CardStatus) => void
 }): React.ReactNode {
   const card: VariantCardView = useVariantCard(props)
   const { t, variant, status, open, onToggle, notice, view } = card
+  // 卡头的可访问名保持简短（「展开/收起: 标题」），摘要（身份/积分/套餐）通过
+  // aria-describedby 作为描述读出——此前 aria-label 整体替换可见内容，读屏器
+  // 听不到卡头上最有信息量的那一段。
+  const summaryId = useId()
 
   return (
     <div className="wb-card" style={cardStyle}>
@@ -48,6 +52,7 @@ export function VariantCard(props: {
         style={headerStyle}
         aria-expanded={open}
         aria-label={`${t(open ? 'collapse' : 'expand')}: ${view.title}`}
+        aria-describedby={summaryId}
         onClick={onToggle}
       >
         <span style={headTextStyle}>
@@ -55,9 +60,9 @@ export function VariantCard(props: {
             <span aria-hidden="true" className="wb-dot-pulse" style={dotStyle('signed-in')} />
             <span style={nameStyle}>{view.title}</span>
           </span>
-          <span style={{ ...summaryStyle, ...(view.catalogOffline ? { color: 'var(--dsw-alias-state-error-primary, #ff4d4f)' } : {}) }} title={t(variant.introKey)}>{view.headerSummary}</span>
+          <span id={summaryId} style={{ ...summaryStyle, ...(view.catalogOffline ? { color: 'var(--dsw-alias-state-error-primary, #ff4d4f)' } : {}) }} title={t(variant.introKey)}>{view.headerSummary}</span>
         </span>
-        <span aria-hidden="true" style={{ ...chevronStyle, transform: open ? 'rotate(180deg)' : 'none' }}>⌄</span>
+        <ChevronIcon open={open} />
       </button>
       {open ? (
         <div style={cardBodyStyle}>

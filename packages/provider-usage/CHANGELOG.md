@@ -1,3 +1,59 @@
+## 0.3.5 (2026-12-14)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-rc.2，并向后兼容 0.3.0-alpha.1**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-rc.2`；`engines.dsh` → **同线兼容范围** `>=0.3.0-alpha.1 <0.3.1-0`（对照 alpha.1 → rc.1 → rc.2 的公共类型/导出 diff：本包使用的面无破坏性变更；第三方运行时依赖零漂移）；
+  * 底层依赖同步宿主转正：`@deepseek-ai/cordis` → `~4.2.0`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0`、`@deepseek-ai/schemastery` → `~3.20.0`（与 alpha.4 版 `lib/` 逐字节一致）；
+  * 隔离实例验证：0.3.0-rc.2 与 0.3.0-alpha.1（旧宿主）两套环境、本地 link 安装本版均通过——插件卡片在册且启用，usage 路由正常响应，控制台与宿主日志零报错；全新 home 无 DeepSeek 登录态，pill 真实数字未覆盖（界面不崩溃）。
+
+## 0.3.5-alpha.4 (2026-12-12)
+
+### 优化
+
+* **适配 DSH 宿主 0.3.0-alpha.1（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.3.0-alpha.1`；`engines.dsh` → **精确构建基线 `0.3.0-alpha.1`**（本轮宿主线存在破坏性变更、且为跨基础号升级，按精确基线发布，不再兼容 0.2.3 线）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.4`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.4`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.4`；
+  * 对照宿主升级指南 `v0.2.3-alpha.4` 节 22 条与新旧公共面 diff，本包使用的额度查询 / keyed hook 面无破坏性变更；
+  * 0.3.0-alpha.1 隔离实例验证：插件卡片在册且启用、模型选择器与输入区渲染正常、控制台零报错；DeepSeek 额度 pill 的真实数字因全新隔离 home 无登录态未覆盖（界面不崩溃，登录态下复验待办）。
+
+## 0.3.5-alpha.3 (2026-12-07)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.4（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.4`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（沿用上一轮已隔离实例验证的 alpha.2 下界；本轮对照 alpha.3→alpha.4 的公共类型与包导出 diff，未发现本插件使用的破坏性变更）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` → `~4.2.0-alpha.3`、`@deepseek-ai/cordis-plugin-loader` → `~1.2.0-alpha.3`、`@deepseek-ai/schemastery` → `~3.20.0-alpha.3`；
+  * 宿主把模型目录类型移到新增的 `@deepseek-ai/dsh-api-settings-controller`，本插件的额度 pill 通过 `ModelDirectory` 标准 keyed hook 取数、不引用这些类型，无需改动；
+  * 0.2.3-alpha.4 隔离实例验证：真实会话中输入区底栏额度 pill 正常显示（`300 credits 剩余 +1`），控制台与宿主日志零报错。
+
+## 0.3.5-alpha.2 (2026-11-30)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.3（预发布线），并向后兼容 0.2.3-alpha.2**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.3`；`engines.dsh` → **同线兼容范围** `>=0.2.3-alpha.2 <0.2.4-0`（已在 0.2.3-alpha.2 隔离实例验证装载与核心链路）；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.2`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.2`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.2`；
+  * 跟随宿主约定，`@deepseek-ai/dsh-client-ui-slots` 的类型导入与 `declare module` 增强迁到 `/client` 子路径（宿主已把该包类型面迁到 `lib/types/client`，根导出上的 `types` 仅为兼容残留）；纯类型改动，无运行时影响；
+  * 宿主 `dsh-client-ui-model-selection` 的 `conversation.input.model` 座位契约新增 `useMobile` / `useDocumentPortal`，本插件的额度 pill 以标准 slot props 渲染，无需改动（0.2.3-alpha.3 与 alpha.2 隔离实例均验证 pill 渲染）。
+
+## 0.3.5-alpha.1 (2026-11-22)
+
+### 优化
+
+* **严格对齐 DSH 0.2.3 宿主 Node.js 运行时契约**：
+  * 清除对旧版 Node.js（24.9.0-24.22.2）的向后兼容声明，`engines.node` 严格提升为官方规范 `^24.22.3 || >=26.13.1`（包含内置 undici 安全漏洞补丁）；
+  * 文档清除 0.2.2 旧线同线兼容范围残留描述，保持精确构建基线 `engines.dsh: 0.2.3-alpha.2`。
+
+## 0.3.5-alpha.0 (2026-11-22)
+
+### 优化
+
+* **适配 DSH 宿主 0.2.3-alpha.2（预发布线）**：
+  * 全仓 `@deepseek-ai/dsh-*` 依赖 range → `^0.2.3-alpha.2`，`engines.dsh` → 精确构建基线 `0.2.3-alpha.2`；
+  * 底层依赖同步宿主升级：`@deepseek-ai/cordis` 升至 `~4.2.0-alpha.1`，`@deepseek-ai/cordis-plugin-loader` 升至 `~1.2.0-alpha.1`，`@deepseek-ai/schemastery` 升至 `~3.20.0-alpha.1`；
+  * 适配 `dsh-host-webserver` 路由认证加固，`/usage` HTTP 路由显式声明 `auth: 'anonymous'`，支持免登录态环回访问。
+
 ## 0.3.4 (2026-11-19)
 
 ### 优化

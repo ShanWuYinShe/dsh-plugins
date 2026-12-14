@@ -146,7 +146,7 @@ async function doctor(jsonOutput: boolean, variant: WorkBuddyVariant, cli: CliSt
       ...desktopPresent ? [] : [`No ${variant.appName} desktop auth file at the expected path; set ${variant.env ?? WORKBUDDY_AUTH_FILE_ENV} if it lives elsewhere.`],
       ...desktopFormat !== 'encrypted' || helperPath !== undefined
         ? []
-        : [`The desktop credential is encrypted (WorkBuddy 5.6+) and no ${variant.appName} Electron binary was found; set ${variant.electron?.envVar ?? WORKBUDDY_ELECTRON_BIN_ENV} to the app's executable.`],
+        : [`The desktop credential is encrypted (WorkBuddy 5.6+) and no ${variant.appName} Electron binary was found; set ${variant.electron?.envVar ?? WORKBUDDY_ELECTRON_BIN_ENV} to the app's Electron executable (for 5.12.3+, versions/<version>/WorkBuddy-app.exe, not the top-level launcher).`],
       ...hostAlive ? [] : ['Host bundle not running in this DSH profile (or the process exited). The browser card and provider are unavailable until DSH starts the plugin.'],
     ],
   }

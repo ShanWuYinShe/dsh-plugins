@@ -116,9 +116,6 @@ export interface RateLimitLogger {
 /** 没有 resetAtMs 的观测保留多久：够用户看懂「刚才被限了」，又不会永远挂着。 */
 export const DEFAULT_RATE_LIMIT_TTL_MS = 30 * 60 * 1000
 
-/** 观测里允许出现的状态码：429 与 403。 */
-const RATE_LIMIT_STATUSES: ReadonlySet<number> = new Set([429, 403])
-
 /** 单 provider 最多持久化的观测条数：一份记录保持很小，足够覆盖一个渠道的活跃策略。 */
 const MAX_PERSISTED_OBSERVATIONS = 64
 
@@ -534,6 +531,10 @@ function resetEpochFromParts(
 
 /** 读正文时刻后面的显式时区偏移（分钟）；没有则 undefined。 */
 function offsetAfter(text: string): number | undefined {
+  // ISO 的 Z、裸 UTC / GMT（不带偏移）= 零偏移。此前不认 Z，UTC 时刻会被当成
+  // 省略时区的壁钟按 UTC+8 反解，恢复时刻凭空早 8 小时。带偏移的 UTC+8 /
+  // GMT-5 不走这里（后面的 `${offset}\` 读法才是它们的口径）。
+  if (/^\s*\(?\s*(?:Z|UTC|GMT)\b(?![+\-]?\d)/iu.test(text)) return 0
   const utc = RESET_UTC_OFFSET.exec(text)
   if (utc !== null) {
     const sign = utc[1] === '-' ? -1 : 1
@@ -616,10 +617,11 @@ export function observeRateLimits(input: {
   nowMs?: number
 }): readonly RateLimitObservation[] {
   const nowMs = input.nowMs ?? Date.now()
-  const isRate = input.kind === 'soft_rate' || RATE_LIMIT_STATUSES.has(input.status)
-  // soft_rate 之外的状态码不算限流（例如 500 也被某些上游说成「稍后重试」，
-  // 但那是服务端故障，不是额度节奏）。
-  if (!isRate) return []
+  // 只认分类结果，不认状态码：同一个 429/403 里混着欠费(1113)、套餐到期(1309)、
+  // 无模型权限(1311)、风控封禁(1313)、权益拒绝(11140)——按状态码入台账会让
+  // pill 对这些「等也不会好」的处境显示「限流中 · 某时恢复」。soft_rate 之外
+  // 一律不是额度节奏（500 也被某些上游说成「稍后重试」，那是服务端故障）。
+  if (input.kind !== 'soft_rate') return []
   const model = input.model === undefined || input.model === '' ? undefined : input.model
   const base: Omit<RateLimitObservation, 'hits'> = {
     provider: input.provider,

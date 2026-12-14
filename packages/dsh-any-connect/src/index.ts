@@ -27,6 +27,8 @@
  * - desktop-credential-protection.ts desktop-auth-envelope.ts desktop-discovery.ts
  *   desktop-discovery-windows.ts desktop-at-rest-key.ts desktop-app-discovery.ts wsl.ts — at-rest 凭据门面与
  *   信封/发现/密钥解析器、按平台找 Electron 二进制、WSL 判定与 Windows 路径转换
+ * - windows-versioned-electron.ts — WorkBuddy 5.12.3+ 版本化安装布局：把顶层启动 stub 升级为
+ *   versions/<version>/WorkBuddy-app.exe 真实 Electron
  * - state-store.ts — 自有凭据副本的状态域持久化（storageDomain）
  * 上游通道
  * - upstream.ts upstream-shared.ts upstream-types.ts — 上游门面、协议共享层（常量与助手）、
@@ -125,6 +127,15 @@ export function apply(ctx: Context, config: Config): void {
   ctx.inject(['storageDomain'], child => {
     void (async () => {
       const domain = await child.storageDomain.open(anyConnectDomain)
+      // open 落定时插件可能已经卸载（重载窗口）：此时再 ctx.effect 会抛
+      // INACTIVE_EFFECT 被下面的 catch 吞成「domain unavailable」，而
+      // domain.close() 永不执行——域名保持 reserved，重载后的新实例 open
+      // 直接 already-open，整条生命周期退化到文件回落直到宿主重启。
+      // 所以：已停就先关域再返回，不再往已卸载的插件上挂东西。
+      if (variants.isStopped()) {
+        await domain.close()
+        return
+      }
       const state = domainStateStore(domain)
       variants.setState(state)
       // 今日消耗台账（credit-ledger.ts）与凭据副本同域（ledger 表）：域就绪即

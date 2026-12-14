@@ -161,7 +161,6 @@ async function renderCard(status: Extract<CardStatus, { status: 'signed-in' }>, 
     open,
     onToggle: vi.fn(),
     fetchStatus: async () => status,
-    applyStatus: vi.fn(),
   }))
 }
 
@@ -184,6 +183,36 @@ describe('VariantCard：真实 status 文档直喂', () => {
 
     await renderCard(signedInStatus(), false)
     expect(text(), '收起态不渲染卡体（模型入口消失）').not.toContain('模型 · 2')
+  })
+})
+
+describe('ZCode 卡片：额度状态四态，兜底值不说谎', () => {
+  const zcode = CARD_VARIANTS.find(variant => variant.id === 'anyconnect-zcode')!
+  async function renderZcode(status: Extract<CardStatus, { status: 'signed-in' }>): Promise<void> {
+    await render(createElement(VariantCard, {
+      t,
+      variant: zcode,
+      status,
+      open: true,
+      onToggle: vi.fn(),
+      fetchStatus: async () => status,
+    }))
+  }
+
+  it('查到 credits 但没有任何账户 → 「暂无额度」，不显示「有效」', async () => {
+    // Start Plan 今日未领取 / 额度全过期时 balances 为空；此前 `?? Active`
+    // 让卡头与 chip 显示灰色「有效」，而 pill 对同一数据直接不渲染。
+    await renderZcode(signedInStatus({ credits: { total: 0, accounts: [] } }))
+    expect(text()).toContain(zh.planNoQuota)
+    expect(text()).not.toContain(zh.codingPlanActive)
+  })
+
+  it('额度查询失败（credits 缺席）→ 「状态未知」，不冒充「有效」', async () => {
+    const status = signedInStatus({ creditsError: 'upstream down' })
+    delete (status as { credits?: unknown }).credits
+    await renderZcode(status)
+    expect(text()).toContain(zh.planStateUnknown)
+    expect(text()).not.toContain(zh.codingPlanActive)
   })
 })
 

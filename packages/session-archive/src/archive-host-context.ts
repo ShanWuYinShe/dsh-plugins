@@ -319,7 +319,7 @@ export function createHostContext(ctx: Context, cfg: SessionArchiveConfig, statF
    * 归档会话的展示行（面板 list 的数据面）。
    *
    * 性能契约（大量归档时必须成立）：
-   * 1. 标题先读官方持久化 projection 缓存 `cachedSnapshot()`（零 I/O、同步），
+   * 1. 标题先读官方持久化 projection 缓存 `checkpointRowsForHeader()`（零 I/O、同步），
    *    命中即不再碰日志。列表慢路径是 `sessionQuery.readTitleSnapshots()`——
    *    它对 cold 会话逐条整读日志，归档越多越慢，因此只作缓存未命中回退。
    * 2. 未命中 projection 缓存时再看本插件 mtime 缓存（同文件不重复折叠），

@@ -8,7 +8,7 @@
  */
 
 import * as React from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // type-only：把 sidebar 的 SlotMap 声明（sidebar.footer.action 的 owner props）
 // 并入本编译单元；运行期不 import 该包（slot 由宿主 sidebar 提供）。
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'

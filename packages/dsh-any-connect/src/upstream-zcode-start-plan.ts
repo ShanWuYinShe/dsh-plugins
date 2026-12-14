@@ -24,6 +24,7 @@ import {
   type StartPlanPlatformInfo,
   type StartPlanPreviewResult,
 } from './zcode-plan-claim.js'
+import { upstreamCode, upstreamMessage } from './zcode-plan-claim-wire.js'
 import {
   JSON_TIMEOUT_MS,
   settleChatFetch,
@@ -114,6 +115,10 @@ export async function fetchStartPlanModels(
   if (credential.zcodeJwtToken === undefined || credential.zcodeJwtToken === '') {
     return ctx.models
   }
+  // 失败语义（C 态）与 WorkBuddy 线一致：请求失败 / 信封出错 / 形状不对**抛错**，
+  // 交给 catalog-refresh 的 catch——保留已发布的名单、记 catalogError、按策略重试。
+  // 此前这些路径 `return ctx.models`，调用方无法区分「拉到了」与「没拉到」，
+  // 把三个幻影模型标成 live 还落了盘。
   const modelsTimeout = await deadlineSignal(callerSignal, JSON_TIMEOUT_MS, 'ANY_CONNECT_JSON')
   try {
     const response = await fetch('https://zcode.z.ai/api/v1/zcode-plan/billing/balance', {
@@ -124,12 +129,25 @@ export async function fetchStartPlanModels(
       },
       signal: modelsTimeout.signal,
     })
-    if (!response.ok) return ctx.models
-    const json = await response.json() as { data?: { plans?: readonly StartPlanActivity[] } }
+    if (!response.ok) {
+      throw new Error(`Start Plan balance request failed (${httpStatusLabel(response.status)})`)
+    }
+    const json: unknown = await response.json()
+    // 200 不等于查到了：信封 code≠0（如登录态失效）或 data.plans 形状不对，都是
+    // 「没查到」（C 态）而不是「没有活动」（B 态）。此前 `?? []` 把前者塌成空名单，
+    // 分组被隐藏、用户以为今天领不了——与同族 billing/preview 的判定口径对齐。
+    const code = upstreamCode(json)
+    if (code !== 0) {
+      throw new Error(`Start Plan balance response code ${code}${upstreamMessage(json) === '' ? '' : `: ${upstreamMessage(json)}`}`)
+    }
+    const data = (json as { data?: { plans?: unknown } }).data
+    if (typeof data !== 'object' || data === null || !Array.isArray(data.plans)) {
+      throw new Error('Start Plan balance response has no plans array')
+    }
     // 有效期以 ends_at（秒级 epoch）判定：过期活动放行的模型服务端已经不认，
     // 登记上去只会得到 400 code 3006 model not allowed。ends_at 缺失按有效处理。
     const now = Date.now()
-    const active = (json.data?.plans ?? []).filter(plan => isStartPlanActivityActive(plan, now))
+    const active = (data.plans as readonly StartPlanActivity[]).filter(plan => isStartPlanActivityActive(plan, now))
     if (active.length === 0) {
       // B：查询成功、但此刻没有任何有效活动（今天还没领取 / 活动已过期）——
       // 今日确实没有可用模型，返回空名单让分组隐藏。
@@ -150,8 +168,6 @@ export async function fetchStartPlanModels(
       FALLBACK_ZCODE_START_PLAN_MODELS,
       true,
     )
-  } catch {
-    return ctx.models
   } finally {
     modelsTimeout.dispose()
   }

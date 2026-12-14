@@ -46,5 +46,26 @@ describe('createChildProcessTracker', () => {
     tracker.track(child)
     await closed
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
+    // 再次 dispose 能等到它：迟登记的子进程同样进入登记表，不是「只 kill 不等」。
+    await expect(tracker.dispose()).resolves.toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')('忽略 SIGTERM 的子进程在宽限期后被 SIGKILL，dispose 仍能落定', async () => {
+    // Electron helper 可能迟滞或忽略 SIGTERM；只发 SIGTERM 会让卸载永不落定。
+    const tracker = createChildProcessTracker({ killGraceMs: 50 })
+    const child = spawn(
+      process.execPath,
+      ['-e', "process.on('SIGTERM', () => {}); process.stdout.write('ready\\n'); setInterval(() => {}, 1000)"],
+      { stdio: ['ignore', 'pipe', 'ignore'] },
+    )
+    children.push(child)
+    // 等 handler 装好再发信号：spawn 事件只表示进程已创建，JS 还没开始跑，
+    // 此时 SIGTERM 会走默认动作直接终止，测不到「忽略 SIGTERM」这条路径。
+    await new Promise<void>(resolve => { child.stdout!.once('data', () => resolve()) })
+    const closed = new Promise<void>(resolve => child.once('close', () => resolve()))
+    tracker.track(child)
+    await tracker.dispose()
+    await closed
+    expect(child.signalCode, 'SIGTERM 被忽略后必须升级为 SIGKILL').toBe('SIGKILL')
   })
 })

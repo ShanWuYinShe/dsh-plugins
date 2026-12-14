@@ -40,12 +40,6 @@ import { httpStatusLabel } from './upstream-shared.js'
  */
 export const PROBE_EFFORT_CANDIDATES: readonly WorkBuddyEffort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
-/** Prompt body used by every probe request; carries nothing user-specific. */
-export const PROBE_PROMPT = 'ping'
-
-/** Output ceiling for a probe request; the answer itself is never read. */
-export const PROBE_MAX_TOKENS = 1
-
 /** Per-request ceiling so one hung probe cannot stall the queue. */
 const PROBE_REQUEST_TIMEOUT_MS = 30_000
 

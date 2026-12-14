@@ -26,6 +26,11 @@ oauth:bigmodel:access_token / oauth:active_provider / zcodejwttoken ...
 - **计划归属以 selection 为准，不是"选中的 key"**：账号计划在凭据里**没有**对应的 api-key 条目，accessToken 只能回落到别的账号的 key；
   把回落的 key 当计划会让额度读到别的账号上去（常见错法）。
 - `enc:v1:<iv>.<tag>.<ct>` = AES-256-GCM（base64url 三段），密钥 = SHA-256(`zcode-credential-fallback:<platform>:<homedir>:<username>`)，或 env `ZCODE_CREDENTIAL_SECRET`。
+- `enc:v2:<source>:<keyFingerprint>:<iv>.<tag>.<ct>` = AES-256-GCM（32 字节密钥），source 为 `os` 时密钥托管在系统 Keyring（服务名 `"ZCode Credential Encryption"`，account 为 `credentials.json` 规范路径的 SHA-256）。
+- **WSL 跨环境发现与解密**：
+  - 凭据路径：WSL 环境默认未通过 `WSLENV` 共享 `USERPROFILE`，且 Linux 与 Windows 用户名常有差异；插件自动扫描 `/mnt/c/Users/` 下真实用户目录（排除系统保留目录）定位 `.zcode/v2/credentials.json`。
+  - 白名单路径：Coding Plan 模型白名单（`zcode-builtin.json`）在 WSL 下自动扫描 Windows 挂载路径（系统级 `/mnt/c/Program Files/ZCode/...` 及用户级 `AppData/Local/Programs/ZCode/...`）。
+  - Keyring 账号哈希与 Helper 跨环境调用：Windows 端 ZCode 存入 Keyring 时的 `account` 哈希键是 Windows 原生路径（`C:\Users\<user>\.zcode\v2\credentials.json`）；WSL 下由 POSIX 路径反转还原 Windows 路径派生候选 `account`。跨环境拉起 Windows 端 `ZCode.exe` 执行 helper 时必须将 `ELECTRON_RUN_AS_NODE/w` 写入 `WSLENV`，否则 Windows 进程以 GUI 模式拉起导致超时。
 - **计划标识与发请求用的 key 解耦**：`zcodePlan`（客户端 selection）标识账号，`accessToken`（实际 key）用于签名；不要从后者推断前者。
 
 ## 二、双计划：Coding Plan 与 Start Plan 是两个产品
@@ -110,8 +115,13 @@ GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance[?app_version=<ver>]
 |---|---|---|
 | A 有有效活动且解析出模型 | `ends_at` 秒级 epoch ×1000 ≥ now、`status` active（缺失视为有效） | 该名单 |
 | B 查询**成功**但无有效活动（未领取/已过期） | `plans` 过滤后为空 | **空名单**（分组隐藏） |
-| C 查询**失败**（HTTP 非 ok / 抛错） | — | `this.models` 兜底 |
+| C 查询**失败**（HTTP 非 ok / 信封 code≠0 / `data.plans` 非数组 / 抛错） | — | **抛错**，交 `catalog-refresh` 的 catch：保留已发布名单（saved/fallback）、记 `catalogError`、按策略重试；不落盘、不标 live |
 
+- **失败必须抛错，不能 `return this.models`**：两个 ZCode 变体的 `fetchModels` 与 WorkBuddy 线同一契约——
+  调用方靠「抛 / 不抛」区分「拉到了」与「没拉到」。此前失败也返回兜底名单，`runRefresh` 把它当成功：
+  `catalogSource='live'`、`catalogError` 清空、零重试，还 `catalogStore.save()` 落盘；Start Plan 更把
+  200+信封 code≠0 / `data.plans` 缺失 `?? []` 塌成 B 态空名单隐藏分组。回归 `test/zcode-upstream.test.ts`
+  （失败路径一律 `rejects`）。
 - 已确认有有效活动时，名单唯一真源是 entitlements；解析不出模型要返回空，**不许**回退 `this.models`
   （对 start-plan 而言那就是三个幻影模型，回退等于长出"看起来能用、一用就报错"的假名单）。
 - 空名单是合法降级信号（空目录 = DSH 隐藏该分组），但**不可持久化**：`refreshCatalog` 必须 `models.length > 0` 才 `catalogStore.save()`。
@@ -129,10 +139,12 @@ GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance[?app_version=<ver>]
   `PROVIDER_VARIANTS.map(createRuntime)`，启动 refresh / 60s sweep / 60min timer 三处都遍历全部 runtimes），没有变体被条件跳过。
 - **名单真源是客户端白名单，不是上游 `/api/paas/v4/models`**：后者是 BigModel 开放平台目录，对 coding-plan key 返回 11 个 id，
   其中 7 个（glm-4.5 / 4.5-air / 4.6 / 4.7 / 5 / 5.1 / 5.3-flashx）在官方客户端配置里完全没有绑定到 coding-plan。
-  现行实现（`zcode-builtin-catalog.ts`）读本机 `zcode-builtin.json`（权威、随客户端发版）→ 白名单为闸门 → 再过滤上游并集与本地保留行；
+  现行实现（`zcode-builtin-catalog.ts`）读本机 `zcode-builtin.json` → 白名单为闸门 → 再过滤上游并集与本地保留行。
+  **读取优先级**：先读用户数据目录下的运行时热更新缓存 `<zcode-home>/runtime/provider/<platform>-<arch>/<version>/<endpoint>/zcode-builtin.json`（ZCode 4.0 起官方经远端 release 热更新，多版本共存取最高版本），
+  再回退安装目录里的静态副本。原因：GLM-5.4 只在缓存 revision 48 里，4.0.0 安装目录静态副本停留在 revision 44（无 5.4）——只读静态副本会永远漏掉热更新上架的模型。
   白名单不可得（客户端未装 / 不可读 / 结构演进）时回退已注册名单且**不发上游请求**。口径是 `builtinModelIds`（展示面最严）；
   GLM-5.2 / 5-Turbo 只在 rules 里配了参数、不进 builtinModelIds，探针 200 也不展示。要放宽只需并上 rules 绑定的模型 id，一行改动。
-  路径口：macOS 标准安装位置 + `ZCODE_BUILTIN_CONFIG` 环境变量覆盖；其余平台未经实测不猜路径，一律降级。
+  路径口：`Config.zcodeBuiltinConfig` > `ZCODE_BUILTIN_CONFIG` 环境变量 > 运行时缓存 > 各平台安装位置（含 WSL Windows 侧路径）。
 - **saved 目录必须按白名单过滤后再发布**：`catalogStore` 存的是上次成功拉取的名单（可能由旧实现/旧白名单写入，含越界模型）；
   saved 先于 live 发布，因此发布前必须用同一份白名单过滤（`filterByCodingPlanWhitelist`），白名单不可得则原样返回。
 - **空名单的恢复延迟**：start-plan 今日未领取 → 空名单 → 分组隐藏；用户领取后最长要等 60 分钟（小时刷新），
@@ -178,10 +190,15 @@ Host 一发浏览器就收到（取证见 `catalog-refresh.ts` 的 `notifyCatalo
 未登录/区域错配保持隐藏。回归测试 `test/catalog-prime.test.ts`。NO_ADAPTER 面孔窗口是 loopback 绑定的毫秒级，遇到等一秒重发即可。
 会话日志取证命令（zstd 解压后看 `llm/retry` / `turn/end` / `step/start/end` 时间轴）见 `references/model-catalog.md`。
 
-## 六、额度展示：三处齐改与 pill 的三个坑
+## 六、额度与费率展示：四处齐改与 pill 的三个坑
 
-- **展示面有三处——额度 pill、配置页变体卡片、CLI——修展示层 bug 必须三处一起排查改齐**：只改 pill 与 CLI 时，
+- **展示面有四处——额度 pill、配置页变体卡片、CLI、宿主模型选择器——修展示层 bug 必须四处一起排查改齐**：只改 pill 与 CLI 时，
   卡片仍会"取第一个有余额的池"，某模型额度在页面上像不存在。
+- **宿主模型选择器一行同时渲染 `name` 与 `badge`**（`dsh-client-ui-model-selection`：trigger 徽标在名前、菜单/选项徽标在名后），
+  同一份计费事实只能放一处：费率只拼 `name` 后缀（`GLM-5.2 · x0.79`，`/model` 弹窗只读 `name`），`badge` 只留模型名
+  表达不了的本地化文案（免费 `Free`/`免费`、上游促销 `150% 额度`/`夜间折扣`）。纯费率再给中性徽标会在同一行出现两遍
+  （`Auto · x0.15 x0.15`），回归由 `test/adapter-badge.test.ts` 与 `test/settings-integration.test.ts` 锁住
+  （纯倍率 `badge === undefined`、免费/促销仍有 badge）。
 - **Coding Plan 的「5 小时 / 7 天」窗口**来自 `GET https://bigmodel.cn/api/monitor/usage/quota/limit`
   （Bearer 必须是 coding-plan 的 **api-key**；拿 `zcodejwttoken` 会 `401 令牌已过期或验证不正确`）：
   `limits[]` 里 `unit` 3 = 小时 / 6 = 周 / 5 = 月；`TOKENS_LIMIT` 的 `percentage` 是**已用**百分比（报剩余要 `100 - percentage`）；
@@ -266,6 +283,8 @@ curl -sS "http://127.0.0.1:$PORT/plugins/dsh-any-connect/zcode-sp/status" -H "Ho
   （`providerFamilyConnectionSelections.bigmodel.kind = start-plan`），用 `ZCODE_AUTH_FILE` 指过去；**不要改用户真实的 `~/.zcode/v2/setting.json`**。
 - 浏览器侧用 `~/.local/bin/agent-browser`（全路径，PATH 顺序不保证）。受限会话按当前 harness 的提权路径原生启动该命令（DSH/Codex 的 `danger-full-access` 口径见用户级规程）
   （wrapper 不注入 `--no-sandbox`、不重定向目录，靠硬失败引导提权）；`SingletonLock: File exists` 时按报错里的实际 profile 路径删 `Singleton*` 再开。
+- **新 `DSH_HOME` 首次打开 Web 端看不到模型选择器**：composer 停在「Choose workspace to start」，先用目录选择器把仓库目录
+  加为 workspace 并选中，`Select model` 才出现；改前/改后截图必须同一实例、同一视口、同一模型目录。
 - **变体 id 与路由前缀不同**：注册/查询键是 `zcode-start-plan`，status 路由前缀是 `zcode-sp`；对 provider-usage 的 usage 路由用错键会得到
   `queried: false`，看似注册失败实为查错名字。
 - **空名单排查的决定性手法是进程内探针**：status 只给聚合结果（live/empty/fetchedAt），分不清"上游真的没活动"与"那次拉取抽风"——

@@ -38,17 +38,23 @@ type ProbeAction =
 /** useVariantCard 的完整返回值：状态/动作 + 纯派生视图（{@link deriveCardView}）。 */
 export type VariantCardView = ReturnType<typeof useVariantCard>
 
-export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus, applyStatus }: {
+export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus }: {
   t: WorkBuddyConfigPageInjected['t']
   variant: WorkBuddyCardVariant
   status: Extract<CardStatus, { status: 'signed-in' }>
   open: boolean
   onToggle: () => void
-  /** Re-read this variant's status document (caller owns state updates). */
+  /**
+   * Re-read this variant's status document. The caller owns state updates **and
+   * the request epoch**: a document only lands if it is still this variant's
+   * latest request (see useVariantsPage.fetchForCard), so a slow 60s poll can no
+   * longer overwrite a fresher document the card just fetched.
+   */
   fetchStatus: (signal?: AbortSignal) => Promise<WorkBuddyWebStatus>
-  applyStatus: (next: CardStatus) => void
 }) {
   const [busy, setBusy] = useState(false)
+  // busy 的同步镜像：disabled 要等下一次渲染才生效，连点时靠它拒绝并发动作。
+  const busyRef = useRef(false)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   // 刷新失败提示 8s 自动消退：一次瞬时网络抖动的红字不该挂到下次手动刷新，
   // 也不该让用户找关闭按钮——下一轮刷新会重新给反馈。
@@ -67,10 +73,16 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
   // cleanup 清掉，不留 2s 的悬空计时器（RULE-046）。
   const [copiedPlanId, setCopiedPlanId] = useState(false)
   const mounted = useRef(true)
+  /** 在途请求的取消源：卸载时全部中止，不留悬空 I/O（RULE-046）。 */
+  const inflight = useRef(new Set<AbortController>())
 
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false }
+    return () => {
+      mounted.current = false
+      for (const controller of inflight.current) controller.abort()
+      inflight.current.clear()
+    }
   }, [])
 
   useEffect(() => {
@@ -110,30 +122,54 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
     }
   }, [])
 
+  /**
+   * 一次有超时、可随卸载取消的请求。上限与目录落定等待同值：status 路由含
+   * 实时额度查询，慢网下可能挂到几十秒——没有上限时 busy 会把整卡按钮锁死。
+   */
+  const request = useCallback(async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const controller = new AbortController()
+    inflight.current.add(controller)
+    let timedOut = false
+    const timer = window.setTimeout(() => { timedOut = true; controller.abort() }, REFRESH_TIMEOUT_MS)
+    try {
+      return await run(controller.signal)
+    } catch (error) {
+      if (timedOut) throw new Error(t('requestTimeout'))
+      throw error
+    } finally {
+      window.clearTimeout(timer)
+      inflight.current.delete(controller)
+    }
+  }, [t])
+
   /** Re-read the status document; failures degrade to an inline notice — with
-   * data already on screen a transient failure must not blank the card. */
+   * data already on screen a transient failure must not blank the card. 回写由
+   * fetchStatus（调用方的纪元守卫）负责，过期的文档不会落地。 */
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      const next = await fetchStatus()
-      if (mounted.current) applyStatus(next)
+      await request(signal => fetchStatus(signal))
     } catch (error: unknown) {
       if (mounted.current) {
         setNotice(error instanceof Error ? error.message : t('requestFailed'))
       }
     }
-  }, [applyStatus, fetchStatus, t])
+  }, [fetchStatus, request, t])
 
-  /** 卡片控制端点（探针刷新 / 模型排除 / 恢复）；非 2xx 由 fetchJsonOrThrow 抛。 */
+  /** 卡片控制端点（探针刷新 / 模型排除 / 恢复）；非 2xx 由 fetchJsonOrThrow 抛，
+   * 超时/卸载由 request 的 signal 中止。 */
   const control = useCallback(async (action: ProbeAction): Promise<void> => {
     if (probeKey === undefined) throw new Error(t('requestFailed'))
-    const response = await fetch(variant.probePath, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-workbuddy-probe-key': probeKey },
-      credentials: 'same-origin',
-      body: JSON.stringify(action),
+    await request(async signal => {
+      const response = await fetch(variant.probePath, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-workbuddy-probe-key': probeKey },
+        credentials: 'same-origin',
+        body: JSON.stringify(action),
+        signal,
+      })
+      await fetchJsonOrThrow(response)
     })
-    await fetchJsonOrThrow(response)
-  }, [probeKey, t, variant.probePath])
+  }, [probeKey, request, t, variant.probePath])
 
   /** 等目录落地：每次重读 status，live 即停、超时即停。首读立即发生，
    * 替代固定盲等（目录快时白等、慢时读到旧目录又触发二次刷新）。 */
@@ -142,12 +178,11 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
     for (;;) {
       let next: WorkBuddyWebStatus
       try {
-        next = await fetchStatus()
+        next = await request(signal => fetchStatus(signal))
       } catch {
         return
       }
       if (!mounted.current) return
-      applyStatus(next)
       // signed-out 文档无 catalog 字段：按缺失处理（继续轮询至超时）。
       const catalog = next.status === 'signed-in' ? next.catalog : undefined
       const fetchedAt = catalog?.fetchedAt
@@ -157,7 +192,7 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
       if ((isCatalogLive(catalog) && hasUpdated) || Date.now() - startedAt >= REFRESH_TIMEOUT_MS) return
       await new Promise(resolve => setTimeout(resolve, REFRESH_POLL_MS))
     }
-  }, [fetchStatus, applyStatus])
+  }, [fetchStatus, request])
 
   /**
    * 卡片动作的统一壳：置 busy / 清旧提示 → 执行控制请求（刷新动作额外等目录
@@ -168,6 +203,10 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
     action: ProbeAction,
     waitCatalog: ((previousFetchedAt?: number) => Promise<void>) | undefined,
   ): Promise<void> => {
+    // 重入守卫：busy 是渲染态，disabled 要等下一次渲染才生效；连点时第二个
+    // 动作会与第一个并发，先结束者把 busy 置 false 让按钮提前解锁。
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setNotice(undefined)
     // 刷新动作以当前目录的 fetchedAt 为基线，等一个更新的目录落地。
@@ -179,6 +218,7 @@ export function useVariantCard({ t, variant, status, open, onToggle, fetchStatus
       if (mounted.current) setNotice(error instanceof Error ? error.message : t('requestFailed'))
     } finally {
       await refresh()
+      busyRef.current = false
       if (mounted.current) setBusy(false)
     }
   }, [control, refresh, status.catalog?.fetchedAt, t])

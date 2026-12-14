@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCatalogLive } from '../client/WorkBuddyConfigPage.tsx'
+import { isCatalogLive } from '../client/config-types.ts'
 import type { WorkBuddyWebCatalog } from '../src/status-paths.js'
 
 /**
