@@ -169,17 +169,13 @@ describe("dsh-follow-status", () => {
    */
   function alphaBaseline(): string | undefined {
     const main = mainBaseline();
-    for (const ref of ["alpha", "origin/alpha"]) {
+    for (const ref of ["origin/alpha", "alpha"]) {
       try {
         const manifest = JSON.parse(execFileSync("git", ["show", `${ref}:package.json`], { cwd: ROOT, encoding: "utf8", stdio: "pipe" })) as { engines?: { dsh?: string } };
         if (typeof manifest.engines?.dsh === "string" && manifest.engines.dsh !== main) return manifest.engines.dsh;
       } catch {
         // 没有该 ref
       }
-    }
-    const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { engines?: { dsh?: string } };
-    if (typeof manifest.engines?.dsh === "string" && manifest.engines.dsh !== main) {
-      return manifest.engines.dsh;
     }
     return undefined;
   }
