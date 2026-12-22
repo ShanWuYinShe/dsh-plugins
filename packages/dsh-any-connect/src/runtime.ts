@@ -199,6 +199,8 @@ export function createVariantRuntimeSet(deps: {
         // ledger 是域就绪后的后补注入，闭包取值即可拿到。
         ...runtime.variant.kind === 'workbuddy'
           ? {
+              refreshCredentialAfterUnauthorized: (staleAccessToken: string) =>
+                runtime.credentialStore.refreshAfterUnauthorized(staleAccessToken),
               recordCredits: async total => {
                 await runtime.ledger?.record(runtime.variant.id, total)
               },

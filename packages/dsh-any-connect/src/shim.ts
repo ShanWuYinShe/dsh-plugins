@@ -18,11 +18,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
-import type { WorkBuddyCredentialStore } from './auth.js'
+import type { WorkBuddyCredential, WorkBuddyCredentialStore } from './auth.js'
 import type { WorkBuddyCatalog } from './catalog.js'
 import { applyDefaultEffort, applyDefaultThinking } from './reasoning-default.js'
 import { hostIsLoopback, originIsLoopback } from './loopback.js'
-import { prepareChatBody, WorkBuddyUpstreamClient, type UpstreamErrorKind } from './upstream.js'
+import { prepareChatBody, WorkBuddyUpstreamClient, type UpstreamErrorKind, type WorkBuddyChatResult } from './upstream.js'
 import { isJsonContentType, KIND_STATUS, writeJson, writeOpenAIError, writeAnthropicError, RequestBodyTooLarge, readBody, upstreamFailureMessage } from './shim-http.js'
 import { observeRateLimits } from './rate-limit.js'
 import type { RateLimitObservation } from './rate-limit.js'
@@ -76,6 +76,7 @@ export interface WorkBuddyShimOptions {
   /** Provider route key (variant id); used to file rate-limit observations. */
   providerId?: string
   store: Pick<WorkBuddyCredentialStore, 'resolve'>
+    & Partial<Pick<WorkBuddyCredentialStore, 'refreshAfterUnauthorized'>>
   client: Pick<WorkBuddyUpstreamClient, 'chatStream'>
   catalog: WorkBuddyCatalog
   logger?: ShimLogger
@@ -172,6 +173,24 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       throw new Error('workbuddy shim has no listening address')
     }
     return `http://127.0.0.1:${address.port}`
+  }
+
+  /**
+   * WorkBuddy can revoke a session before its JWT expires. Follow the official
+   * client's auth interceptor: on the first 401, force one refresh and replay
+   * the same prepared request. A second 401 is returned to the caller as-is.
+   */
+  async function chatStreamWithRefresh(
+    credential: WorkBuddyCredential,
+    body: string,
+    signal: AbortSignal,
+  ) {
+    const first = await client.chatStream(credential, body, signal)
+    if (first.ok || first.status !== 401 || signal.aborted || store.refreshAfterUnauthorized === undefined) {
+      return first
+    }
+    const refreshed = await store.refreshAfterUnauthorized(credential.accessToken)
+    return await client.chatStream(refreshed, body, signal)
   }
 
   /**
@@ -325,7 +344,14 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
     // ——挂 req 会漏掉流式阶段的断开,上游照常跑完整次生成。res 'close' 在
     // 正常结束与提前断开时都触发,事后 abort 是无害 no-op。
     res.once('close', () => controller.abort())
-    const result = await client.chatStream(credential, prepared, controller.signal)
+    let result: WorkBuddyChatResult
+    try {
+      result = await chatStreamWithRefresh(credential, prepared, controller.signal)
+    } catch (error: unknown) {
+      if (controller.signal.aborted || res.destroyed) return
+      writeOpenAIError(res, 401, 'not_signed_in', safeMessage(error))
+      return
+    }
     trackRateLimit(result, preparedModelId(prepared))
 
     if (!result.ok) {
@@ -400,7 +426,14 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
     // 与 chatCompletions 同口径:res 'close' 才是流式阶段的断开信号(req
     // 'close' 在响应开始后不再触发)。
     res.once('close', () => controller.abort())
-    const result = await client.chatStream(credential, prepared, controller.signal)
+    let result: WorkBuddyChatResult
+    try {
+      result = await chatStreamWithRefresh(credential, prepared, controller.signal)
+    } catch (error: unknown) {
+      if (controller.signal.aborted || res.destroyed) return
+      writeAnthropicError(res, 401, 'authentication_error', safeMessage(error))
+      return
+    }
     trackRateLimit(result, preparedModelId(prepared))
 
     if (!result.ok) {

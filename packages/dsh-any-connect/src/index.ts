@@ -22,7 +22,7 @@
  * - zcode-plan-models.ts zcode-plan-prompt.ts zcode-plan-store.ts — 名单、请求体指纹、计划语义
  * 凭据
  * - auth.ts auth-types.ts auth-paths.ts auth-zcode.ts auth-zcode-crypto.ts auth-document.ts
- *   auth-desktop-read.ts auth-desktop-inspect.ts auth-refresh.ts auth-store.ts — 凭据解析门面与
+ *   auth-desktop-read.ts auth-desktop-inspect.ts auth-refresh.ts auth-store.ts auth-retry.ts — 凭据解析门面与
  *   类型/路径/ZCode 解析/enc:v1 解密/文档/桌面文件读取与诊断检查/刷新策略/存储门面
  * - desktop-credential-protection.ts desktop-auth-envelope.ts desktop-discovery.ts
  *   desktop-discovery-windows.ts desktop-at-rest-key.ts desktop-app-discovery.ts wsl.ts — at-rest 凭据门面与

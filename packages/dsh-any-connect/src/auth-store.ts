@@ -212,6 +212,46 @@ export class WorkBuddyCredentialStore {
     return this.inflight
   }
 
+  /**
+   * Force one token refresh after WorkBuddy rejected `staleAccessToken`.
+   *
+   * Unlike {@link resolve}, this path is triggered by an explicit upstream
+   * 401 rather than the local expiry clock. A failed refresh must therefore
+   * fail loudly even when the stored JWT still looks unexpired; returning the
+   * rejected token would just make every retry fail again. Concurrent 401s
+   * share the same single-flight refresh, and if another caller (or the
+   * desktop app) already rotated the token, that newer credential is reused
+   * without touching the refresh endpoint a second time.
+   */
+  async refreshAfterUnauthorized(staleAccessToken: string): Promise<WorkBuddyCredential> {
+    if (this.variant.kind !== 'workbuddy') {
+      throw new Error(`${this.variant.id}: this provider cannot refresh after an unauthorized response`)
+    }
+    const current = await this.current()
+    if (current === undefined) {
+      throw new Error(
+        `${this.variant.id}: the ${this.variant.appName} sign-in disappeared;`
+        + ` sign in again in the ${this.variant.appName} desktop app`,
+      )
+    }
+    if (current.accessToken !== staleAccessToken) return current
+    if (this.inflight !== undefined) {
+      const refreshed = await this.inflight
+      if (refreshed.accessToken !== staleAccessToken) return refreshed
+    }
+    if (Date.now() - this.refreshState.lastRefreshFailureMs < MIN_REFRESH_INTERVAL_MS) {
+      throw new Error(
+        'workbuddy: WorkBuddy rejected the access token and token refresh failed recently;'
+        + ' sign in again in the WorkBuddy desktop app',
+      )
+    }
+    this.inflight ??= this.refreshNow(current, true)
+      .finally(() => {
+        this.inflight = undefined
+      })
+    return this.inflight
+  }
+
   /** Read-only sign-in summary; never refreshes and never throws. */
   async status(): Promise<WorkBuddyAuthStatus> {
     try {
@@ -269,8 +309,8 @@ export class WorkBuddyCredentialStore {
     return needsRefresh(this.refreshContext(), credential)
   }
 
-  private async refreshNow(credential: WorkBuddyCredential): Promise<WorkBuddyCredential> {
-    return await refreshNow(this.refreshContext(), credential)
+  private async refreshNow(credential: WorkBuddyCredential, strict = false): Promise<WorkBuddyCredential> {
+    return await refreshNow(this.refreshContext(), credential, { strict })
   }
 
   private async saveOwn(credential: WorkBuddyCredential): Promise<void> {

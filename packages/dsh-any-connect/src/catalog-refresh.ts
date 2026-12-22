@@ -13,7 +13,7 @@ import { credentialIdentity } from './catalog-store.js'
 import { errorMessage } from './values.js'
 import type { StartPlanPreviewResult } from './zcode-plan-claim.js'
 import { fallbackFor, variantIsStartPlan, type VariantRuntime } from './variant-runtime.js'
-import { chatBase, type ZCodeUpstreamClient } from './upstream.js'
+import { chatBase, isWorkBuddyUnauthorizedError, type WorkBuddyUpstreamModel, type ZCodeUpstreamClient } from './upstream.js'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import { catalogFingerprint } from './catalog-fingerprint.js'
@@ -298,14 +298,33 @@ const START_PLAN_CLAIM_PROBE_TIMEOUT_MS = 3_000
           if (signedIn === undefined && !isStopped()) adoptSignedOut(runtime)
           return
         }
-        const credential = await store.resolve()
+        let credential = await store.resolve()
         if (isStopped()) return
         // WorkBuddy 凭据带 uid/enterpriseId；RuntimeStore 的结构最小化类型
         // 只承诺 accessToken，这里按 kind 已分流的前提下还原完整形状。
-        const identity = credentialIdentity(credential)
+        let identity = credentialIdentity(credential)
         if (identity !== runtime.lastIdentity) await adoptIdentity(runtime, identity, publishCatalog)
-        const generation = runtime.lastIdentity
-        const models = await runtime.client.fetchModels(credential, shutdown.signal)
+        let generation = runtime.lastIdentity
+        let models: readonly WorkBuddyUpstreamModel[]
+        try {
+          models = await runtime.client.fetchModels(credential, shutdown.signal)
+        } catch (error: unknown) {
+          if (
+            variant.kind !== 'workbuddy'
+            || !isWorkBuddyUnauthorizedError(error)
+            || store.refreshAfterUnauthorized === undefined
+          ) {
+            throw error
+          }
+          // WorkBuddy 5.13 可能在 JWT 到期前撤销会话；按官方客户端逻辑刷新
+          // 一次再重放。若桌面端期间切换了账号，refreshAfterUnauthorized
+          // 会返回最新账号，下面的 identity 重新核对会同步目录归属。
+          credential = await store.refreshAfterUnauthorized(credential.accessToken)
+          identity = credentialIdentity(credential)
+          if (identity !== runtime.lastIdentity) await adoptIdentity(runtime, identity, publishCatalog)
+          generation = runtime.lastIdentity
+          models = await runtime.client.fetchModels(credential, shutdown.signal)
+        }
         if (isStopped()) return
         // 拉取中账号又变了（切换/登出）：迟到响应直接丢弃，不覆盖新身份。
         if (generation !== runtime.lastIdentity) return

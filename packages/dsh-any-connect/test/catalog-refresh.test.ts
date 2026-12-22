@@ -9,6 +9,8 @@ import { signedInDocument, catalogRow } from './catalog-harness.js'
 import type { WorkBuddyModelInfo } from '../src/catalog.js'
 import { WorkBuddyCatalogStore } from '../src/catalog-store.js'
 import { WorkBuddyUpstreamClient } from '../src/upstream.js'
+import { WorkBuddyCredentialStore } from '../src/auth.js'
+import { WorkBuddyHttpError } from '../src/upstream-workbuddy-http.js'
 
 /**
  * 「模型选择框实时更新」这条线的回归。
@@ -47,7 +49,7 @@ afterEach(async () => {
  * 也在计数里："名单没变就不再广播"的断言必须成立在整段生命周期上，包含那一刻。
  */
 async function installPlugin(options: {
-  models?: () => Promise<readonly WorkBuddyModelInfo[]>
+  models?: (credential: { accessToken: string; domain?: string }) => Promise<readonly WorkBuddyModelInfo[]>
 }): Promise<{ publishes: () => number; events: { count: number } }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-any-connect-refresh-'))
   const desktop = join(root, 'workbuddy-desktop.info')
@@ -60,8 +62,8 @@ async function installPlugin(options: {
     // 其余变体一律答空名单：它们与断言无关，也就不会制造无关广播。
     const models = options.models
     vi.spyOn(WorkBuddyUpstreamClient.prototype, 'fetchModels')
-      .mockImplementation(async function (this: unknown, credential: { domain?: string }) {
-        return credential.domain === 'www.codebuddy.cn' ? await models() : []
+      .mockImplementation(async function (this: unknown, credential: { accessToken: string; domain?: string }) {
+        return credential.domain === 'www.codebuddy.cn' ? await models(credential) : []
       })
   }
   const ctx = new Context()
@@ -120,6 +122,31 @@ function trackRefreshCompletions(): { saves: () => number } {
 }
 
 describe('目录变化 → 通知宿主实时刷新模型选择框', () => {
+  it('目录请求遇到上游 401 时先强制刷新凭据，再重放一次', async () => {
+    const refreshed = {
+      accessToken: 'fresh-at',
+      refreshToken: 'rt',
+      expiresAtMs: Date.now() + 3600_000,
+      domain: 'www.codebuddy.cn',
+      uid: 'uid-1',
+      source: 'dsh' as const,
+    }
+    const refresh = vi.spyOn(WorkBuddyCredentialStore.prototype, 'refreshAfterUnauthorized')
+      .mockResolvedValue(refreshed)
+    let calls = 0
+    await installPlugin({
+      models: async credential => {
+        calls += 1
+        if (credential.accessToken === 'at') throw new WorkBuddyHttpError(401, 'session revoked')
+        return [catalogRow('alpha')]
+      },
+    })
+
+    await vi.waitFor(async () => { expect(await servedIds()).toEqual(['alpha']) }, { timeout: 5000 })
+    expect(refresh).toHaveBeenCalledWith('at')
+    expect(calls).toBe(2)
+  })
+
   it('名单变化才广播：内容相同的刷新一次都不多播', async () => {
     // 同一份名单先服务两次，再换成另一份，最后清空。核心断言是第二次（内容与
     // 第一次完全相同）**一次都不广播**——宿主每小时的定时刷新绝大多数都属于这种，

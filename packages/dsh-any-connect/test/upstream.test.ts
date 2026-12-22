@@ -444,6 +444,131 @@ describe('chatHeaders & channel verification', () => {
   })
 })
 
+describe('WorkBuddy 5.13 CN gateway migration', () => {
+  const CURRENT_CN: WorkBuddyCredential = { ...CREDENTIAL, domain: 'www.workbuddy.cn' }
+
+  it('uses www.workbuddy.cn/v3/config with the WorkBuddy App UA and app-document metadata', async () => {
+    const seen: { url: string; headers: Record<string, string> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown, init: { headers: Record<string, string> }) => {
+      seen.push({ url: String(url), headers: init.headers })
+      return fakeResponse(JSON.stringify({
+        code: 0,
+        msg: 'ok',
+        data: {
+          models: [{
+            id: 'hy4std',
+            name: 'Hy4',
+            maxInputTokens: 960_000,
+            maxOutputTokens: 64_000,
+            contextWindow: { defaultLength: 300_000, supportedLengths: [300_000, 600_000, 960_000] },
+            supportsImages: true,
+            supportsReasoning: true,
+            reasoning: { defaultEffort: 'high', supportedEfforts: ['high'], canDisableThinking: false },
+            credits: 'x0.29',
+          }],
+          agents: [{ name: 'cli', models: ['hy4std'] }],
+          modelPromotions: [{
+            id: 'trial',
+            enabled: true,
+            modelIds: ['hy4std'],
+            priority: 1,
+            schedule: { validFrom: '2026-01-01T00:00:00+08:00', validUntil: '2026-12-31T00:00:00+08:00' },
+            discount: { displayMode: 'replace', factor: 0 },
+            badge: { label: '限时免费' },
+          }],
+        },
+      }))
+    }))
+
+    const models = await new WorkBuddyUpstreamClient().fetchModels(CURRENT_CN)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.url).toBe('https://www.workbuddy.cn/v3/config')
+    expect(seen[0]!.headers['User-Agent']).toBe('WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0')
+    expect(seen[0]!.headers['X-Domain']).toBe('www.workbuddy.cn')
+    expect(seen[0]!.headers['X-Product']).toBe('SaaS')
+    expect(seen[0]!.headers['X-IDE-Type']).toBe('WorkBuddy')
+    expect(seen[0]!.headers['X-User-Id']).toBe('uid-1')
+    expect(models[0]?.contextWindow).toBe(960_000)
+    expect(models[0]?.supportedContextWindows).toEqual([300_000, 600_000, 960_000])
+    expect(models[0]?.promotions).toHaveLength(1)
+  })
+
+  it('routes chat, billing, and refresh to the new host with official headers', async () => {
+    const seen: { url: string; headers: Record<string, string>; body?: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown, init: { headers: Record<string, string>; body?: string }) => {
+      const target = String(url)
+      seen.push({ url: target, headers: init.headers, body: init.body })
+      if (target.includes('/v2/chat/completions')) {
+        return { ok: true, status: 200, body: 'stream' } as unknown as Response
+      }
+      if (target.includes('/v2/billing/meter/get-user-resource')) {
+        return fakeResponse(billingEnvelope([]))
+      }
+      return fakeResponse(JSON.stringify({
+        code: 0,
+        msg: 'ok',
+        data: { accessToken: 'fresh-at', refreshToken: 'fresh-rt', expiresIn: 3600 },
+      }))
+    }))
+
+    const client = new WorkBuddyUpstreamClient()
+    expect((await client.chatStream(CURRENT_CN, '{}')).ok).toBe(true)
+    await client.fetchCredits(CURRENT_CN)
+    await expect(client.refreshToken(CURRENT_CN)).resolves.toMatchObject({ accessToken: 'fresh-at', refreshToken: 'fresh-rt' })
+
+    expect(seen.map(entry => entry.url)).toEqual([
+      'https://www.workbuddy.cn/v2/chat/completions',
+      'https://www.workbuddy.cn/v2/billing/meter/get-user-resource',
+      'https://www.workbuddy.cn/v2/plugin/auth/token/refresh',
+    ])
+    for (const entry of seen) {
+      expect(entry.headers['User-Agent']).toBe('WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0')
+      expect(entry.headers['X-Domain']).toBe('www.workbuddy.cn')
+    }
+    expect(seen[0]!.headers['X-IDE-Type']).toBe('WorkBuddy')
+    expect(seen[0]!.headers['X-IDE-Version']).toBe('5.13.2')
+    expect(seen[0]!.headers['X-Private-Data']).toBe('true')
+    expect(seen[1]!.headers['Origin']).toBe('https://www.workbuddy.cn')
+    expect(seen[2]!.headers['X-Auth-Refresh-Source']).toBe('plugin')
+    expect(seen[2]!.headers['X-Refresh-Token']).toBe('rt')
+    expect(seen[2]!.body).toBe('{}')
+  })
+
+  it('keeps staging.workbuddy.cn credentials on the staging origin', async () => {
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      seen.push(String(url))
+      return fakeResponse(JSON.stringify({
+        code: 0,
+        msg: 'ok',
+        data: {
+          models: [{ id: 'staging-model', maxInputTokens: 100_000, maxOutputTokens: 32_000 }],
+          agents: [{ name: 'cli', models: ['staging-model'] }],
+        },
+      }))
+    }))
+    await new WorkBuddyUpstreamClient().fetchModels({ ...CURRENT_CN, domain: 'staging.workbuddy.cn' })
+    expect(seen).toEqual(['https://staging.workbuddy.cn/v3/config'])
+  })
+
+  it('keeps the legacy copilot.tencent.com catalog path for older CN credentials', async () => {
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      seen.push(String(url))
+      return fakeResponse(JSON.stringify({
+        code: 0,
+        msg: 'ok',
+        data: {
+          models: [{ id: 'legacy', maxInputTokens: 100_000, maxOutputTokens: 32_000 }],
+          agents: [{ name: 'cli', models: ['legacy'] }],
+        },
+      }))
+    }))
+    await new WorkBuddyUpstreamClient().fetchModels(CREDENTIAL)
+    expect(seen).toEqual(['https://copilot.tencent.com/console/enterprises/personal/models'])
+  })
+})
+
 describe('international catalog and promotions', () => {
   const AI_CREDENTIAL = { ...CREDENTIAL, domain: 'www.workbuddy.ai' }
 

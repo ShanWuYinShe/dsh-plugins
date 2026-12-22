@@ -5,6 +5,7 @@ import type { WorkBuddyCredentialStore } from '../src/auth.js'
 import type { WorkBuddyModelInfo } from '../src/catalog.js'
 import { toWorkBuddyWebRateLimit, workBuddyStatusHandler, workBuddyWebStatus } from '../src/web-status.js'
 import type { WorkBuddyStatusRouteOptions, WorkBuddyWebStatus } from '../src/web-status.js'
+import { WorkBuddyHttpError } from '../src/upstream-workbuddy-http.js'
 
 /** Signed-in 成员：测试以已登录 store 构造，联合的 signed-out 分支没有模型/账单字段。 */
 type WorkBuddySignedInStatus = Extract<WorkBuddyWebStatus, { status: 'signed-in' }>
@@ -150,6 +151,33 @@ describe('workBuddyWebStatus', () => {
     expect(status.models).toEqual([
       { id: 'free', name: 'Free', contextWindow: 192000, contextWindows: [], free: true },
     ])
+  })
+
+  it('refreshes and replays the billing request once after an upstream 401', async () => {
+    const refreshed = { ...CREDENTIAL, accessToken: 'fresh-at' }
+    const refreshCredentialAfterUnauthorized = vi.fn(async () => refreshed)
+    const fetchCredits = vi.fn(async (credential: WorkBuddyCredential) => {
+      if (credential.accessToken === 'at') throw new WorkBuddyHttpError(401, 'session revoked')
+      return { total: 12, accounts: [] }
+    })
+    const status = (await workBuddyWebStatus({
+      store: {
+        status: async () => ({ state: 'signed-in', expiresAtMs: CREDENTIAL.expiresAtMs, source: CREDENTIAL.source }),
+        current: async () => CREDENTIAL,
+        resolve: async () => CREDENTIAL,
+      },
+      refreshCredentialAfterUnauthorized,
+      fetchCredits,
+      models: () => [],
+      catalog: () => ({ source: 'saved' }),
+      probe: () => ({ running: false, results: [] }),
+      probeKey: 'test-key',
+      path: '/workbuddy-status-test',
+    }) as WorkBuddySignedInStatus)
+
+    expect(status.credits).toEqual({ total: 12, accounts: [] })
+    expect(refreshCredentialAfterUnauthorized).toHaveBeenCalledWith('at')
+    expect(fetchCredits.mock.calls.map(call => call[0].accessToken)).toEqual(['at', 'fresh-at'])
   })
 
   it('carries declared effort levels and larger windows on the unified rows', async () => {

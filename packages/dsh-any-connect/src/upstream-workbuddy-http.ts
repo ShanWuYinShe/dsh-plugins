@@ -18,11 +18,26 @@ const CN_CHAT_BASE = 'https://copilot.tencent.com'
 
 const CN_BILLING_BASE = 'https://www.codebuddy.cn'
 
+const WORKBUDDY_CN_BASE = 'https://www.workbuddy.cn'
+
 const GLOBAL_BASE = 'https://www.workbuddy.ai'
 
 const CLI_VERSION = '2.63.2'
 
 export const CLIENT_UA = `CLI/${CLI_VERSION} CodeBuddy/${CLI_VERSION}`
+
+/**
+ * WorkBuddy 5.13.2's CloudProductManager identifies itself with the App
+ * version twice and the bundled agent CLI version once. The gateway uses the
+ * product token (`WorkBuddy/`) to select the current CN product document;
+ * keeping the full shape also avoids relying on the older CodeBuddy CLI
+ * channel.
+ */
+const WORKBUDDY_CN_APP_VERSION = '5.13.2'
+
+const WORKBUDDY_CN_CLI_VERSION = '2.185.0'
+
+export const WORKBUDDY_CN_CLIENT_UA = `WorkBuddy/${WORKBUDDY_CN_APP_VERSION} WorkBuddy/${WORKBUDDY_CN_APP_VERSION} CLI/${WORKBUDDY_CN_CLI_VERSION}`
 
 export function regionOf(domain: string): WorkBuddyRegion {
   const lowered = domain.trim().toLowerCase()
@@ -30,29 +45,74 @@ export function regionOf(domain: string): WorkBuddyRegion {
   return 'cn'
 }
 
+/**
+ * Whether this credential belongs to the WorkBuddy 5.13+ CN service.
+ *
+ * The desktop app migrated its canonical endpoint from `copilot.tencent.com`
+ * to `www.workbuddy.cn`; the login document records that canonical host in
+ * `auth.domain`. Legacy credentials with `www.codebuddy.cn` (or no domain)
+ * retain the old bases so existing sessions do not regress.
+ */
+export function usesWorkBuddyCnGateway(credential: Pick<WorkBuddyCredential, 'domain'>): boolean {
+  if (regionOf(credential.domain) !== 'cn') return false
+  const lowered = credential.domain.trim().toLowerCase()
+  return lowered === 'workbuddy.cn' || lowered.endsWith('.workbuddy.cn')
+}
+
+function workBuddyCnBase(credential: Pick<WorkBuddyCredential, 'domain'>): string {
+  const lowered = credential.domain.trim().toLowerCase()
+  // Never send a staging credential to production even though both share the
+  // same product gateway shape.
+  return lowered === 'staging.workbuddy.cn' ? 'https://staging.workbuddy.cn' : WORKBUDDY_CN_BASE
+}
+
 /** Chat endpoint base for one credential's region; also identifies which
  * document answered a catalog fetch (the saved-catalog record keeps it so a
  * roster from one endpoint is never served as another's). */
 export function chatBase(credential: WorkBuddyCredential): string {
-  return regionOf(credential.domain) === 'global' ? GLOBAL_BASE : CN_CHAT_BASE
+  if (regionOf(credential.domain) === 'global') return GLOBAL_BASE
+  return usesWorkBuddyCnGateway(credential) ? workBuddyCnBase(credential) : CN_CHAT_BASE
 }
 
 export function billingBase(credential: WorkBuddyCredential): string {
-  return regionOf(credential.domain) === 'global' ? GLOBAL_BASE : CN_BILLING_BASE
+  if (regionOf(credential.domain) === 'global') return GLOBAL_BASE
+  return usesWorkBuddyCnGateway(credential) ? workBuddyCnBase(credential) : CN_BILLING_BASE
 }
 
 export function originReferer(credential: WorkBuddyCredential): string {
-  return regionOf(credential.domain) === 'global' ? GLOBAL_BASE : CN_BILLING_BASE
+  return billingBase(credential)
+}
+
+/** Identity headers shared by current CN WorkBuddy API requests. */
+function identityHeaders(credential: WorkBuddyCredential): Record<string, string> {
+  return {
+    ...credential.uid === '' ? { 'X-No-User-Id': '1' } : { 'X-User-Id': credential.uid },
+    ...credential.enterpriseId === undefined || credential.enterpriseId === ''
+      ? { 'X-No-Enterprise-Id': '1' }
+      : { 'X-Enterprise-Id': credential.enterpriseId },
+    ...credential.domain === '' ? { 'X-No-Department-Info': '1' } : { 'X-Domain': credential.domain },
+  }
+}
+
+function clientUserAgent(credential: WorkBuddyCredential): string {
+  return usesWorkBuddyCnGateway(credential) ? WORKBUDDY_CN_CLIENT_UA : CLIENT_UA
 }
 
 /** Headers every upstream request shares. */
 function commonHeaders(credential: WorkBuddyCredential): Record<string, string> {
+  const currentCn = usesWorkBuddyCnGateway(credential)
   return {
     'Accept': 'application/json, text/plain, */*',
     'X-Requested-With': 'XMLHttpRequest',
     'Origin': originReferer(credential),
     'Referer': `${originReferer(credential)}/`,
-    'User-Agent': CLIENT_UA,
+    'User-Agent': clientUserAgent(credential),
+    ...currentCn
+      ? {
+          'X-Product': 'SaaS',
+          ...identityHeaders(credential),
+        }
+      : {},
   }
 }
 
@@ -76,15 +136,14 @@ export function chatHeaders(
 ): Record<string, string> {
   const conversationId = options?.conversationId || randomUUID()
   const requestId = options?.requestId || randomUUID().replace(/-/g, '')
+  const currentCn = usesWorkBuddyCnGateway(credential)
+  const ideName = currentCn ? 'WorkBuddy' : 'cli'
+  const ideVersion = currentCn ? WORKBUDDY_CN_APP_VERSION : CLI_VERSION
   const headers: Record<string, string> = {
     ...commonHeaders(credential),
     'Content-Type': 'application/json',
     // 安全红线：chat 请求绝不携带 refresh token。
-    ...credential.uid === '' ? { 'X-No-User-Id': '1' } : { 'X-User-Id': credential.uid },
-    ...credential.enterpriseId === undefined || credential.enterpriseId === ''
-      ? { 'X-No-Enterprise-Id': '1' }
-      : { 'X-Enterprise-Id': credential.enterpriseId },
-    ...credential.domain === '' ? { 'X-No-Department-Info': '1' } : { 'X-Domain': credential.domain },
+    ...identityHeaders(credential),
     'X-Product': 'SaaS',
     // 官方客户端渠道校验头：国际网关强校验（缺失即 400/11128 conversation id missing），国内线对齐。
     'X-Conversation-ID': conversationId,
@@ -94,19 +153,33 @@ export function chatHeaders(
     'X-Conversation-Message-ID': requestId,
     'X-Agent-Type': 'chat',
     'X-Agent-Intent': 'craft',
-    'X-IDE-Type': 'cli',
-    'X-IDE-Name': 'cli',
-    'X-IDE-Version': CLI_VERSION,
+    'X-IDE-Type': ideName,
+    'X-IDE-Name': ideName,
+    'X-IDE-Version': ideVersion,
+    ...currentCn
+      ? {
+          'X-Private-Data': 'true',
+          'X-Agent-Purpose': 'conversation',
+          'X-Codebuddy-Request': '1',
+        }
+      : {},
   }
   return headers
 }
 
 /** Refresh-endpoint headers; X-Refresh-Token appears here and nowhere else. */
 export function refreshHeaders(credential: WorkBuddyCredential): Record<string, string> {
+  const currentCn = usesWorkBuddyCnGateway(credential)
   const headers: Record<string, string> = {
     ...commonHeaders(credential),
     'X-Refresh-Token': credential.refreshToken,
-    'X-Auth-Refresh-Source': 'workbuddy',
+    // WorkBuddy 5.13's account-scoped provider sends `plugin`; older CN
+    // credentials used `workbuddy`. Keep both wire contracts explicit.
+    'X-Auth-Refresh-Source': currentCn ? 'plugin' : 'workbuddy',
+  }
+  if (currentCn) {
+    Object.assign(headers, identityHeaders(credential))
+    headers['Content-Type'] = 'application/json'
   }
   if (credential.enterpriseId !== undefined && credential.enterpriseId !== '') {
     headers['X-Enterprise-Id'] = credential.enterpriseId
@@ -117,17 +190,44 @@ export function refreshHeaders(credential: WorkBuddyCredential): Record<string, 
 /** Billing request headers. */
 export function billingHeaders(credential: WorkBuddyCredential): Record<string, string> {
   const headers: Record<string, string> = {
+    ...commonHeaders(credential),
     'Authorization': `Bearer ${credential.accessToken}`,
     'Accept': 'application/json',
     'Content-Type': 'application/json',
+    ...identityHeaders(credential),
   }
-  if (credential.uid !== '') headers['X-User-Id'] = credential.uid
   if (credential.enterpriseId !== undefined && credential.enterpriseId !== '') {
-    headers['X-Enterprise-Id'] = credential.enterpriseId
     headers['X-Tenant-Id'] = credential.enterpriseId
   }
-  if (credential.domain !== '') headers['X-Domain'] = credential.domain
   return headers
+}
+
+/** Headers for the account-scoped model/product document. */
+export function catalogHeaders(
+  credential: WorkBuddyCredential,
+  userAgent: string,
+): Record<string, string> {
+  const currentCn = usesWorkBuddyCnGateway(credential)
+  const international = regionOf(credential.domain) === 'global'
+  return {
+    ...commonHeaders(credential),
+    'Authorization': `Bearer ${credential.accessToken}`,
+    'Accept': 'application/json',
+    'User-Agent': userAgent,
+    ...currentCn
+      ? {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Product': 'SaaS',
+          ...identityHeaders(credential),
+          'X-IDE-Type': 'WorkBuddy',
+          'X-IDE-Name': 'WorkBuddy',
+          'X-IDE-Version': WORKBUDDY_CN_APP_VERSION,
+          'X-Private-Data': 'true',
+        }
+      : international
+        ? { 'X-Requested-With': 'XMLHttpRequest', 'X-Product': 'SaaS' }
+        : {},
+  }
 }
 
 /**
@@ -223,16 +323,38 @@ interface Envelope {
   data: unknown
 }
 
+/** Structured HTTP failure from a WorkBuddy JSON endpoint. */
+export class WorkBuddyHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'WorkBuddyHttpError'
+  }
+}
+
+/** Whether an upstream call failed because WorkBuddy rejected the access token. */
+export function isWorkBuddyUnauthorizedError(error: unknown): boolean {
+  return error instanceof WorkBuddyHttpError && error.status === 401
+}
+
 export async function readEnvelope(response: Response): Promise<Envelope> {
   const text = await response.text()
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error(`workbuddy upstream returned non-JSON (${httpStatusLabel(response.status)}): ${text.slice(0, 160)}`)
+    throw new WorkBuddyHttpError(
+      response.status,
+      `workbuddy upstream returned non-JSON (${httpStatusLabel(response.status)}): ${text.slice(0, 160)}`,
+    )
   }
   if (typeof parsed !== 'object' || parsed === null) {
-    throw new Error(`workbuddy upstream returned an unexpected document (${httpStatusLabel(response.status)})`)
+    throw new WorkBuddyHttpError(
+      response.status,
+      `workbuddy upstream returned an unexpected document (${httpStatusLabel(response.status)})`,
+    )
   }
   const document = parsed as Record<string, unknown>
   const envelope: Envelope = {
@@ -326,7 +448,10 @@ export async function readFirstEvent(response: Response): Promise<boolean> {
 /** Fail an envelope whose business code is non-zero, classified like HTTP errors. */
 export function envelopeError(status: number, envelope: Envelope): Error {
   const kind = classifyUpstreamError(status, envelope.msg)
-  return new Error(`workbuddy upstream ${kind} (${httpStatusLabel(status)}): ${envelope.msg.slice(0, 160)}`)
+  return new WorkBuddyHttpError(
+    status,
+    `workbuddy upstream ${kind} (${httpStatusLabel(status)}): ${envelope.msg.slice(0, 160)}`,
+  )
 }
 
 /**

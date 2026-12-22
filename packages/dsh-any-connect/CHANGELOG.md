@@ -1,3 +1,13 @@
+## 0.5.10 (2026-12-22)
+
+### 修复
+
+* **适配 WorkBuddy 5.13.2 国内网关迁移与会话撤销恢复**：
+  * **根因**：WorkBuddy 5.13.2 国内端已切到 `https://www.workbuddy.cn`，产品目录走 `/v3/config`，并在业务接口 401 时调用 `/v2/plugin/auth/token/refresh`（`X-Auth-Refresh-Source: plugin`）后重放请求；插件仍把旧域名、旧 CodeBuddy CLI 头发给 `copilot.tencent.com` / `www.codebuddy.cn`，且只在 JWT 临近到期时刷新，服务端提前撤销会话后便持续使用已失效 token；
+  * `src/upstream-workbuddy-http.ts` / `src/upstream-workbuddy.ts`：`*.workbuddy.cn` 凭据的 chat、billing、refresh 统一切到 `https://www.workbuddy.cn`；国内目录改用 `/v3/config`，携带 WorkBuddy 5.13.2 的 App/CLI UA、`X-Domain`、`X-User-Id`、`X-IDE-Type: WorkBuddy` 等官方请求头；历史 `www.codebuddy.cn` 与 `workbuddy.ai` 路径保持兼容；
+  * `src/auth-store.ts` / `src/auth-refresh.ts` / `src/auth-retry.ts`：新增上游 401 后的强制刷新（忽略 JWT 本地到期时间、并发单飞、失败退避），目录、积分、聊天与 CLI status 均在刷新后只重放一次；refresh token 同时被撤销时明确提示重新登录 WorkBuddy 桌面端；
+  * 回归测试覆盖新旧 CN 基址分流、`/v3/config` 解析、官方头、401 刷新重放、并发刷新、撤销失败退避与旧路径兼容。
+
 ## 0.5.9 (2026-12-22)
 
 ### 修复

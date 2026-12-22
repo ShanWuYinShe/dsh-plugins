@@ -12,6 +12,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { WorkBuddyAuthStatus, WorkBuddyCredential } from './auth.js'
 import type { WorkBuddyCredits } from './upstream.js'
 import { normalizeCredits } from './upstream.js'
+import { retryWorkBuddyAfterUnauthorized } from './auth-retry.js'
 import { safeMessage } from './values.js'
 import type { WorkBuddyModelInfo } from './catalog.js'
 import type { CreditLedgerSummary } from './credit-ledger.js'
@@ -62,7 +63,14 @@ export interface WorkBuddyStatusRouteOptions {
   store: {
     status(): Promise<WorkBuddyAuthStatus>
     current(): Promise<unknown>
+    resolve?(): Promise<unknown>
   }
+  /**
+   * WorkBuddy 5.13 may revoke the access token before its JWT expiry. Runtime
+   * supplies this only for the WorkBuddy variants, so a credited 401 can force
+   * one refresh and replay the billing request.
+   */
+  refreshCredentialAfterUnauthorized?: (staleAccessToken: string) => Promise<WorkBuddyCredential>
   /**
    * Live billing answer for the card's credit section.
    *
@@ -176,9 +184,22 @@ export async function workBuddyWebStatus(
   const statusWithClaim = { ...statusWithModels, ...await startPlanClaimSection(deps) }
   try {
     if (deps.fetchCredits !== undefined) {
-      const credential = await deps.store.current()
+      const credential = deps.store.resolve === undefined
+        ? await deps.store.current()
+        : await deps.store.resolve()
       if (credential !== undefined) {
-        const credits = await deps.fetchCredits(credential as WorkBuddyCredential, deps.signal)
+        const typedCredential = credential as WorkBuddyCredential
+        const credits = await retryWorkBuddyAfterUnauthorized({
+          ...deps.refreshCredentialAfterUnauthorized === undefined
+            ? {}
+            : {
+                store: {
+                  refreshAfterUnauthorized: deps.refreshCredentialAfterUnauthorized,
+                },
+              },
+          credential: typedCredential,
+          request: candidate => deps.fetchCredits!(candidate, deps.signal),
+        })
         // 今日统计（credit-ledger）：先记本次观测再回读，读到的一定含刚记的样本。
         // record/summary 按契约从不 reject，这里仍兜一层——统计故障只降级为
         // 「没有今日统计」，绝不把 status 文档变成 500。
