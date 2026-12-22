@@ -1,3 +1,13 @@
+## 0.5.9 (2026-12-22)
+
+### 修复
+
+* **支持 WorkBuddy 5.13.1+ 迁移后的凭据目录**：
+  * **根因**：WorkBuddy 5.13.1 起把桌面端数据目录从 `CodeBuddyExtension/Data/Public` 迁移到 `~/.workbuddy/auth`（WorkBuddy AI 为 `~/.workbuddy-ai/auth`），登录态写入 `<dataDir>/auth/<desktopFilename>`，旧位置残留已吊销的历史 token；插件原先只探测旧候选路径，在 WSL/Windows 下仍读到旧文件；
+  * `src/auth-paths.ts` 按变体区分数据目录（CN 只探测 `.workbuddy`；AI 优先 `.workbuddy-ai`，再回退 `.workbuddy`），新布局 `<dataDir>/auth/<desktopFilename>` 优先于旧 `CodeBuddyExtension` 路径，覆盖 macOS / Windows / WSL / Linux 原生；WSL 下合并当前 profile 与扫描到的 Windows 用户目录，避免 Linux 用户名与 Windows 用户名不同时漏读；
+  * 补充 Windows、macOS、WSL、Linux 默认路径与旧路径回退、CN/AI 数据目录隔离的回归测试；
+  * 隔离实例实测：WSL + WorkBuddy 5.13.2 真机凭据，`lib/bin.js doctor --provider workbuddy` 读取新路径且 `signed-in`，独立 `DSH_HOME` 宿主 `GET /plugins/dsh-any-connect/status` 返回 `signed-in`、`source=desktop`、模型目录 live；`bun run build`、`typecheck` 与 `test/auth.test.ts` 通过。
+
 ## 0.5.8 (2026-12-14)
 
 ### 优化

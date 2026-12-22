@@ -17,6 +17,21 @@
 对照：**同 body 走国内变体返回 200**（`copilot.tencent.com/v2/chat/completions`）⇒ 不是代码构造错误，
 而是区域/账号侧对 chat 的授权判定。
 
+## 桌面端布局与凭据路径（5.12.3+ / 5.13.1+）
+
+- Windows 5.12.3+ 为版本化安装布局：顶层 `WorkBuddy.exe` 只是启动 stub，真实 Electron 在
+  `versions/<version>/WorkBuddy-app.exe`（需有 `version` 与 `resources/app.asar`）；插件的
+  at-rest helper 由 `src/windows-versioned-electron.ts` 升级到版本化 exe，直接执行顶层 stub
+  不会返回 payload。
+- 5.13.1+ 数据目录从 `CodeBuddyExtension/Data/Public/auth` 迁移到 `~/.workbuddy/auth`
+  （WorkBuddy AI 为 `~/.workbuddy-ai/auth`），桌面凭据文件为 `workbuddy-desktop.info` /
+  `workbuddy-desktop-ai.info`；旧位置可能残留已吊销的历史 token，候选顺序必须新路径优先
+  （`src/auth-paths.ts`）。
+- 验证：`node packages/dsh-any-connect/lib/bin.js doctor --provider workbuddy` 的
+  `Desktop auth file` 应指向 `.../.workbuddy/auth/workbuddy-desktop.info` 且
+  `Sign-in state: signed-in`；隔离宿主 `GET /plugins/dsh-any-connect/status` 应为
+  `signed-in` 且 `source=desktop`。
+
 ## 11140 的权威依据（“内容未通过安全审核”是误导性兜底）
 
 提示文案 `displayMsg: "内容未通过安全审核，请调整后重试"` **是误导性兜底**——别照着它去改 prompt。
