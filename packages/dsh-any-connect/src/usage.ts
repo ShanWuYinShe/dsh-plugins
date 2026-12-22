@@ -19,6 +19,7 @@ import { variantIsStartPlan } from './variant-runtime.js'
 import type { VariantRuntime } from './variant-runtime.js'
 import type { CreditLedgerSummary } from './credit-ledger.js'
 import type { WorkBuddyCredential } from './auth.js'
+import { retryWorkBuddyAfterUnauthorized } from './auth-retry.js'
 import type { WorkBuddyCreditAccount, ZCodeUpstreamClient } from './upstream.js'
 
 // 窗口 label/unit 的本地化结构定义在 zcode-quota.ts（usage 依赖它的窗口构造，
@@ -291,7 +292,11 @@ export function registerUsageQueriers(
           if (context.signal?.aborted === true) throw context.signal.reason ?? new Error('aborted')
           // 额度/目录 JSON 端点接受 caller signal（AC-33）：消费者取消或插件
           // dispose 时，在途请求立即中断，而不是等满 30s 内部超时。
-          const credits = await runtime.client.fetchCredits(credential, context.signal)
+          const credits = await retryWorkBuddyAfterUnauthorized({
+            store: runtime.variant.kind === 'workbuddy' ? runtime.store : undefined,
+            credential,
+            request: candidate => runtime.client.fetchCredits(candidate, context.signal),
+          })
           const isZCode = runtime.variant.kind === 'zcode'
           const isStartPlan = variantIsStartPlan(runtime.variant)
           const isWorkBuddy = runtime.variant.kind === 'workbuddy'

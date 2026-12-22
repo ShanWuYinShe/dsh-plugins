@@ -54,8 +54,19 @@ const MIN_REUSABLE_LIFETIME_MS = 30_000
     return Date.now() + ctx.refreshMarginMs >= credential.expiresAtMs
   }
 
-  export async function refreshNow(ctx: RefreshContext, credential: WorkBuddyCredential): Promise<WorkBuddyCredential> {
+  export async function refreshNow(
+    ctx: RefreshContext,
+    credential: WorkBuddyCredential,
+    options: { strict?: boolean } = {},
+  ): Promise<WorkBuddyCredential> {
+    const strict = options.strict === true
     if (credential.refreshToken === '') {
+      if (strict) {
+        throw new Error(
+          'workbuddy: WorkBuddy rejected the access token and no refresh token is stored;'
+          + ' sign in again in the WorkBuddy desktop app',
+        )
+      }
       if (credential.expiresAtMs > Date.now() + MIN_REUSABLE_LIFETIME_MS) return credential
       throw new Error('workbuddy: access token expired and no refresh token is stored; sign in again in the WorkBuddy desktop app')
     }
@@ -63,16 +74,31 @@ const MIN_REUSABLE_LIFETIME_MS = 30_000
     try {
       outcome = await ctx.refresh(credential)
     } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error)
       // 失败同样计入节流窗口（见 lastRefreshAttemptMs / lastRefreshFailureMs）。
       ctx.state.lastRefreshAttemptMs = Date.now()
       ctx.state.lastRefreshFailureMs = ctx.state.lastRefreshAttemptMs
+      if (strict) {
+        throw new Error(
+          `workbuddy: WorkBuddy rejected the access token and token refresh failed (${detail});`
+          + ' sign in again in the WorkBuddy desktop app',
+        )
+      }
       if (credential.expiresAtMs > Date.now() + MIN_REUSABLE_LIFETIME_MS) return credential
       throw new Error(
-        `workbuddy: token refresh failed and the access token is expired (${String(error)});`
+        `workbuddy: token refresh failed and the access token is expired (${detail});`
         + ' open the WorkBuddy desktop app once to sign in again',
       )
     }
     ctx.state.lastRefreshAttemptMs = Date.now()
+    if (strict && outcome.accessToken === credential.accessToken) {
+      ctx.state.lastRefreshFailureMs = ctx.state.lastRefreshAttemptMs
+      throw new Error(
+        'workbuddy: WorkBuddy rejected the access token but refresh returned the same token;'
+        + ' sign in again in the WorkBuddy desktop app',
+      )
+    }
+    ctx.state.lastRefreshFailureMs = 0
     const refreshed: WorkBuddyCredential = {
       ...credential,
       accessToken: outcome.accessToken,

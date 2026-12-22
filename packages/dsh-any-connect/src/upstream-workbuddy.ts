@@ -23,7 +23,7 @@ import {
   type WorkBuddyChatResult,
 } from './upstream-shared.js'
 import { parseModelRow } from './upstream-workbuddy-parse.js'
-import { CLIENT_UA, regionOf, chatBase, billingBase, originReferer, chatHeaders, refreshHeaders, billingHeaders, INTERNATIONAL_SYSTEM_PROMPT, prepareChatBody, prepareInternationalChatBody, extractConversationId, readEnvelope, errorCodeOf, readFirstEvent, envelopeError } from './upstream-workbuddy-http.js'
+import { CLIENT_UA, WORKBUDDY_CN_CLIENT_UA, regionOf, usesWorkBuddyCnGateway, chatBase, billingBase, chatHeaders, refreshHeaders, billingHeaders, catalogHeaders, INTERNATIONAL_SYSTEM_PROMPT, prepareChatBody, prepareInternationalChatBody, extractConversationId, readEnvelope, errorCodeOf, readFirstEvent, envelopeError } from './upstream-workbuddy-http.js'
 
 const PROBE_PROMPT = 'ping'
 
@@ -143,6 +143,7 @@ export class WorkBuddyUpstreamClient {
       const response = await fetch(`${chatBase(credential)}/v2/plugin/auth/token/refresh`, {
         method: 'POST',
         headers: refreshHeaders(credential),
+        ...usesWorkBuddyCnGateway(credential) ? { body: '{}' } : {},
         signal,
       })
       const envelope = await readEnvelope(response)
@@ -170,7 +171,9 @@ export class WorkBuddyUpstreamClient {
    */
   async fetchModels(credential: WorkBuddyCredential, callerSignal?: AbortSignal): Promise<readonly WorkBuddyUpstreamModel[]> {
     const international = regionOf(credential.domain) === 'global'
-    let userAgent = CLIENT_UA
+    const currentCn = usesWorkBuddyCnGateway(credential)
+    const appDocument = international || currentCn
+    let userAgent = currentCn ? WORKBUDDY_CN_CLIENT_UA : CLIENT_UA
     if (international) {
       // Resolution never throws, but an injected test double might: degrade to
       // the CLI form (smaller document, still usable) rather than no catalog.
@@ -182,16 +185,9 @@ export class WorkBuddyUpstreamClient {
     }
     return withTimeout(callerSignal, JSON_TIMEOUT_MS, 'ANY_CONNECT_JSON', async (signal) => {
       const response = await fetch(
-        `${chatBase(credential)}${international ? '/v3/config' : '/console/enterprises/personal/models'}`,
+        `${chatBase(credential)}${appDocument ? '/v3/config' : '/console/enterprises/personal/models'}`,
         {
-          headers: {
-            'Authorization': `Bearer ${credential.accessToken}`,
-            'Accept': 'application/json',
-            'Origin': originReferer(credential),
-            'Referer': `${originReferer(credential)}/`,
-            'User-Agent': userAgent,
-            ...international ? { 'X-Requested-With': 'XMLHttpRequest', 'X-Product': 'SaaS' } : {},
-          },
+          headers: catalogHeaders(credential, userAgent),
           signal,
         },
       )
@@ -215,11 +211,11 @@ export class WorkBuddyUpstreamClient {
       if (cliIds === undefined || cliIds.length === 0) {
         throw new Error('workbuddy model catalog lists no cli agent models')
       }
-      const promotions = international ? data['modelPromotions'] : undefined
+      const promotions = appDocument ? data['modelPromotions'] : undefined
       const byId = new Map<string, WorkBuddyUpstreamModel>()
       for (const model of rawModels) {
         if (typeof model !== 'object' || model === null) continue
-        const parsed = parseModelRow(model as Record<string, unknown>, international, promotions)
+        const parsed = parseModelRow(model as Record<string, unknown>, appDocument, promotions)
         if (parsed !== undefined) byId.set(parsed.id, parsed)
       }
       const models = cliIds
@@ -307,5 +303,6 @@ export class WorkBuddyUpstreamClient {
 }
 
 export { regionOf, chatBase, prepareChatBody, prepareInternationalChatBody, chatHeaders, extractConversationId } from './upstream-workbuddy-http.js'
+export { isWorkBuddyUnauthorizedError } from './upstream-workbuddy-http.js'
 export type { WorkBuddyRegion, ChatHeaderOptions } from './upstream-workbuddy-http.js'
 

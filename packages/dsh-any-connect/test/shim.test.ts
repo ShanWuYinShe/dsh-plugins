@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WorkBuddyCredentialStore } from '../src/auth.js'
 import { WorkBuddyCatalog, FALLBACK_WORKBUDDY_MODELS } from '../src/catalog.js'
 import { createWorkBuddyShim, type WorkBuddyShim, type WorkBuddyShimOptions } from '../src/shim.js'
@@ -95,6 +95,55 @@ async function startShim(upstreamResponse: () => WorkBuddyChatResult, extra: Par
 }
 
 describe('WorkBuddy shim', () => {
+  it('refreshes once and replays a chat request after an upstream 401', async () => {
+    const credential = {
+      accessToken: 'stale-at',
+      refreshToken: 'rt',
+      expiresAtMs: Date.now() + 3600_000,
+      domain: 'www.workbuddy.cn',
+      uid: 'uid-1',
+      source: 'desktop' as const,
+    }
+    const refreshAfterUnauthorized = vi.fn(async () => ({ ...credential, accessToken: 'fresh-at' }))
+    const seenTokens: string[] = []
+    const shim = createWorkBuddyShim({
+      kind: 'workbuddy',
+      store: {
+        resolve: async () => credential,
+        refreshAfterUnauthorized,
+      },
+      catalog: new WorkBuddyCatalog(),
+      client: {
+        async chatStream(candidate) {
+          seenTokens.push(candidate.accessToken)
+          if (candidate.accessToken === 'stale-at') {
+            return { ok: false, status: 401, kind: 'client', message: 'session revoked' }
+          }
+          return {
+            ok: true,
+            response: new Response('data: [DONE]\n\n', {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            }),
+          }
+        },
+      },
+    })
+    await shim.ready
+    CLEANUP.push(() => shim.close())
+
+    const response = await fetch(`${shim.baseUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: `Bearer ${shim.token()}` },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'hi' }] }),
+    })
+
+    expect(response.status).toBe(200)
+    await response.text()
+    expect(refreshAfterUnauthorized).toHaveBeenCalledWith('stale-at')
+    expect(seenTokens).toEqual(['stale-at', 'fresh-at'])
+  })
+
   it('请求体超限：客户端收到 413（而不是 ECONNRESET），并按语义关闭连接', async () => {
     // 此前 readBody 超限先 req.destroy() 再 reject：socket 在 handler 写 413
     // 之前就被掐断，客户端只看到连接重置，排障方向被带偏。

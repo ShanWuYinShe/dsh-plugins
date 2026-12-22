@@ -27,6 +27,7 @@ import { isHeartbeatProcessAlive, readHostHeartbeat, workbuddyHostHeartbeatPath 
 import { WORKBUDDY_ELECTRON_BIN_ENV } from './desktop-credential-protection.js'
 import { createVariantCredentialStore, upstreamClientFor } from './variant-wiring.js'
 import { variantIsStartPlan } from './variant-runtime.js'
+import { retryWorkBuddyAfterUnauthorized } from './auth-retry.js'
 
 type Action = 'doctor' | 'logout' | 'status'
 
@@ -247,10 +248,16 @@ async function status(jsonOutput: boolean, variant: WorkBuddyVariant, cli: CliSt
   let credits: { total: number; error?: string } | undefined
   let creditAccounts: readonly WorkBuddyCreditAccount[] | undefined
   try {
-    const credential = await workbuddyStore.current()
+    const credential = variant.kind === 'workbuddy'
+      ? await workbuddyStore.resolve()
+      : await workbuddyStore.current()
     if (credential !== undefined) {
       const client = upstreamClientFor(variant)
-      const answer = await client.fetchCredits(credential)
+      const answer = await retryWorkBuddyAfterUnauthorized({
+        store: variant.kind === 'workbuddy' ? workbuddyStore : undefined,
+        credential,
+        request: candidate => client.fetchCredits(candidate),
+      })
       credits = { total: answer.total }
       creditAccounts = [...answer.accounts]
     }

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WorkBuddyCredentialStore } from '../src/auth-store.js'
 import { ownDocument } from '../src/auth-document.js'
-import { CN_VARIANT } from '../src/variants.js'
+import { CN_VARIANT, ZCODE_VARIANT } from '../src/variants.js'
 import type { WorkBuddyCredential, WorkBuddyStoreOptions } from '../src/auth-types.js'
 
 const dirs: string[] = []
@@ -109,6 +109,89 @@ describe('WorkBuddyCredentialStore', () => {
     const { store, ownPath } = makeStore({ refresh: failing })
     writeOwn(ownPath, credential({ expiresAtMs: Date.now() + 10_000 }))
     await expect(store.resolve()).rejects.toThrow(/refresh failed/)
+  })
+
+  it('上游 401 后即使 JWT 远未到期也强制刷新并落盘', async () => {
+    const { store, ownPath, refresh } = makeStore()
+    writeOwn(ownPath, credential({ accessToken: 'rejected-at' }))
+
+    const refreshed = await store.refreshAfterUnauthorized('rejected-at')
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refreshed.accessToken).toBe('refreshed')
+    expect((await store.current())?.accessToken).toBe('refreshed')
+  })
+
+  it('401 刷新会复用已被其它调用或桌面端轮换的新 token', async () => {
+    const { store, ownPath, refresh } = makeStore()
+    writeOwn(ownPath, credential({ accessToken: 'newer-at' }))
+
+    const resolved = await store.refreshAfterUnauthorized('rejected-old-at')
+
+    expect(resolved.accessToken).toBe('newer-at')
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('401 时没有 refresh token、refresh 原样返回旧 token，或凭据消失都明确失败', async () => {
+    const noRefresh = makeStore()
+    writeOwn(noRefresh.ownPath, credential({ accessToken: 'rejected-at', refreshToken: '' }))
+    await expect(noRefresh.store.refreshAfterUnauthorized('rejected-at'))
+      .rejects.toThrow(/no refresh token is stored/)
+
+    const sameToken = makeStore({
+      refresh: vi.fn(async () => ({ accessToken: 'rejected-at', refreshToken: 'rt2', expiresInSec: 3600 })),
+    })
+    writeOwn(sameToken.ownPath, credential({ accessToken: 'rejected-at' }))
+    await expect(sameToken.store.refreshAfterUnauthorized('rejected-at'))
+      .rejects.toThrow(/returned the same token/)
+
+    const missing = makeStore()
+    await expect(missing.store.refreshAfterUnauthorized('rejected-at'))
+      .rejects.toThrow(/sign-in disappeared/)
+  })
+
+  it('ZCode store 不参与 WorkBuddy 的 401 刷新恢复链', async () => {
+    const dir = tempDir()
+    const store = new WorkBuddyCredentialStore({
+      variant: ZCODE_VARIANT,
+      ownPath: join(dir, 'own.json'),
+      desktopPath: join(dir, 'no-such-desktop.json'),
+      refresh: async () => ({ accessToken: 'unused' }),
+    })
+    await expect(store.refreshAfterUnauthorized('at'))
+      .rejects.toThrow(/cannot refresh after an unauthorized response/)
+  })
+
+  it('401 刷新失败时明确抛错并退避，不把已撤销 token 当成功返回', async () => {
+    const failing = vi.fn(async () => { throw new Error('refresh token revoked') })
+    const { store, ownPath } = makeStore({ refresh: failing })
+    writeOwn(ownPath, credential({ accessToken: 'rejected-at' }))
+
+    await expect(store.refreshAfterUnauthorized('rejected-at'))
+      .rejects.toThrow(/rejected the access token and token refresh failed/)
+    await expect(store.refreshAfterUnauthorized('rejected-at'))
+      .rejects.toThrow(/refresh failed recently/)
+    expect(failing).toHaveBeenCalledTimes(1)
+  })
+
+  it('并发 401 只触发一次刷新', async () => {
+    let release!: (value: { accessToken: string; refreshToken: string; expiresInSec: number }) => void
+    const refresh = vi.fn(() => new Promise<{ accessToken: string; refreshToken: string; expiresInSec: number }>(resolve => {
+      release = resolve
+    }))
+    const { store, ownPath } = makeStore({ refresh })
+    writeOwn(ownPath, credential({ accessToken: 'rejected-at' }))
+
+    const first = store.refreshAfterUnauthorized('rejected-at')
+    const second = store.refreshAfterUnauthorized('rejected-at')
+    await vi.waitFor(() => { expect(refresh).toHaveBeenCalledTimes(1) }, { timeout: 5000 })
+    release({ accessToken: 'fresh-at', refreshToken: 'fresh-rt', expiresInSec: 3600 })
+
+    await expect(Promise.all([first, second])).resolves.toMatchObject([
+      { accessToken: 'fresh-at' },
+      { accessToken: 'fresh-at' },
+    ])
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it('logout() 删掉自有副本，之后 current() 为 undefined', async () => {

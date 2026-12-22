@@ -40,6 +40,8 @@ interface RuntimeStore {
   current(): Promise<WorkBuddyCredential | undefined>
   /** 已登录凭据；必要时按需刷新 token（未登录由实现抛错）。 */
   resolve(): Promise<WorkBuddyCredential>
+  /** 上游明确拒绝当前 access token 时强制刷新一次（仅 WorkBuddy 线）。 */
+  refreshAfterUnauthorized?(staleAccessToken: string): Promise<WorkBuddyCredential>
   status(): Promise<WorkBuddyAuthStatus>
   logout(): Promise<void>
 }
