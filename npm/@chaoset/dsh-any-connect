@@ -4,9 +4,47 @@
   "license": "MIT",
   "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/dsh-any-connect#readme",
   "dist-tags": {
-    "latest": "0.5.8"
+    "latest": "0.5.9"
   },
   "versions": {
+    "0.5.9": {
+      "name": "@chaoset/dsh-any-connect",
+      "version": "0.5.9",
+      "description": "DSH plugin: bring models offered by WorkBuddy-style desktop agents into DeepSeek Harness — zero configuration, per-model thinking effort, and billing rate at a glance",
+      "license": "MIT",
+      "engines": {
+        "node": "^24.22.3 || >=26.13.1",
+        "dsh": ">=0.3.0-alpha.1 <0.3.1-0"
+      },
+      "homepage": "https://github.com/ShanWuYinShe/dsh-plugins/tree/main/packages/dsh-any-connect#readme",
+      "repository": {
+        "url": "https://github.com/ShanWuYinShe/dsh-plugins",
+        "directory": "packages/dsh-any-connect"
+      },
+      "keywords": [],
+      "bin": {
+        "dsh-any-connect": "./lib/bin.js"
+      },
+      "dsh": {
+        "manifestVersion": 1,
+        "bundle": {
+          "patch": "./cordis.patch.yml"
+        },
+        "client": {
+          "platform": "web",
+          "inject": [
+            "@deepseek-ai/dsh-client-locale",
+            "@deepseek-ai/dsh-client-ui-plugin-manager",
+            "@deepseek-ai/dsh-client-ui-renderer"
+          ]
+        }
+      },
+      "dist": {
+        "tarball": "https://github.com/ShanWuYinShe/dsh-plugins/releases/download/dsh-any-connect-v0.5.9/chaoset-dsh-any-connect-0.5.9.tgz",
+        "integrity": "sha512-PAQIvRMfE/pm5abR9vFXvIfbAJMU5OAND604r4SmdKotgtNe8BHsLg3RgUNUeIKjmYsZDUzSIXXEqoiHzUbU/g==",
+        "shasum": "ec33efcaf0d542fc1f93a6b76e50a364b7e211f8"
+      }
+    },
     "0.5.8": {
       "name": "@chaoset/dsh-any-connect",
       "version": "0.5.8",
@@ -3358,6 +3396,7 @@
     }
   },
   "time": {
+    "0.5.9": "2026-12-22T09:17:03.000Z",
     "0.5.8": "2026-12-14T13:01:57.000Z",
     "0.5.8-alpha.7": "2026-12-12T06:22:17.000Z",
     "0.5.8-alpha.6": "2026-12-08T10:39:32.000Z",
