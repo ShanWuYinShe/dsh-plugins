@@ -18,7 +18,7 @@
     },
     "packages/dsh-any-connect": {
       "name": "@chaoset/dsh-any-connect",
-      "version": "0.5.8",
+      "version": "0.5.9",
       "bin": {
         "dsh-any-connect": "./lib/bin.js",
       },

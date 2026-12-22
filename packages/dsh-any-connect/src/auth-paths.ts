@@ -8,10 +8,10 @@
  */
 
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { findWslWindowsUserDirs, isWsl, windowsPathForWsl, wslPathForWindows } from './wsl.js'
-import type { WorkBuddyVariant } from './variants.js'
+import { CN_VARIANT, type WorkBuddyVariant } from './variants.js'
 
 // WSL 判定与路径转换本体在 ./wsl.ts（desktop-discovery 链路同源共用）；这里
 // re-export 维持拆分前的对外 API 不变。
@@ -45,43 +45,85 @@ export function workbuddyOwnAuthPath(filename: string = WORKBUDDY_AUTH_FILENAME)
 /** Directory portion of the desktop auth path, shared by both products. */
 const DESKTOP_AUTH_DIR_PARTS = ['CodeBuddyExtension', 'Data', 'Public', 'auth'] as const
 
-const DESKTOP_AUTH_RELATIVE_PATH = [...DESKTOP_AUTH_DIR_PARTS, 'workbuddy-desktop.info'] as const
+/**
+ * WorkBuddy 5.13 moved its data directory from `CodeBuddyExtension/Data/Public`
+ * to a separate `<dataFolderName>/auth` directory (`product.json#dataFolderName`
+ * is `.workbuddy`; the international app uses `.workbuddy-ai`). The desktop
+ * app leaves the old file behind after migrating, so a reader that only knows
+ * the legacy path sends a stale access token and gets an APISIX HTTP 401 HTML
+ * page. Probe the current location first.
+ *
+ * The CN and AI apps are separate products: CN only ever writes under
+ * `.workbuddy/auth`, AI under `.workbuddy-ai/auth`. Each variant's own
+ * directory is authoritative; the other product's directory is only probed
+ * for AI (some installs keep the AI sign-in under the CN data dir). This
+ * mirrors provider-gateway's per-variant data-directory order.
+ */
+function desktopDataDirsFor(variant: WorkBuddyVariant): readonly string[] {
+  return variant.id === 'workbuddy-ai' ? ['.workbuddy-ai', '.workbuddy'] : ['.workbuddy']
+}
+
+/** Current-layout auth files under a user profile, in variant-specific order. */
+function currentLayoutDesktopAuthCandidates(
+  profile: string,
+  filename: string,
+  variant: WorkBuddyVariant,
+): string[] {
+  return desktopDataDirsFor(variant).map(dir => join(profile, dir, 'auth', filename))
+}
 
 /** Windows desktop credential candidates visible from a WSL process. */
-function wslDesktopAuthCandidates(home: string): string[] {
+function wslDesktopAuthCandidates(
+  home: string,
+  filename: string,
+  variant: WorkBuddyVariant,
+): string[] {
   const profile = windowsPathForWsl(process.env['USERPROFILE'])
     ?? join('/mnt/c/Users', basename(home))
   const localAppData = windowsPathForWsl(process.env['LOCALAPPDATA'])
     ?? join(profile, 'AppData', 'Local')
   const roamingAppData = windowsPathForWsl(process.env['APPDATA'])
     ?? join(profile, 'AppData', 'Roaming')
+  // WSL 用户名常与 Windows 用户名不一致；和 ZCode 凭据发现一样扫描挂载的
+  // Windows 用户目录，避免新布局写在别的 profile 下时漏掉。
+  const profiles = [...new Set([profile, ...findWslWindowsUserDirs(process.env, home)])]
   return [
-    join(localAppData, ...DESKTOP_AUTH_RELATIVE_PATH),
-    join(roamingAppData, ...DESKTOP_AUTH_RELATIVE_PATH),
+    ...profiles.flatMap(p => currentLayoutDesktopAuthCandidates(p, filename, variant)),
+    join(localAppData, ...DESKTOP_AUTH_DIR_PARTS, filename),
+    join(roamingAppData, ...DESKTOP_AUTH_DIR_PARTS, filename),
   ]
 }
 
 /**
  * Platform-default candidates for the WorkBuddy desktop app's auth file, in
- * probe order. Windows probes both AppData roots: current builds write under
- * `%LOCALAPPDATA%` (Local), older ones under `%APPDATA%` (Roaming). WSL probes
- * those same Windows locations through its mounted Windows profile before the
- * native Linux location.
+ * probe order. The 5.13 data-directory layout is probed first (per-variant
+ * order), then the legacy CodeBuddyExtension paths: Local then Roaming on
+ * Windows, Application Support on macOS, .config on Linux. WSL probes the
+ * mounted Windows locations (current layout first, including other Windows
+ * user profiles) before the native Linux location.
  */
-export function defaultDesktopAuthCandidates(): string[] {
+export function defaultDesktopAuthCandidates(variant: WorkBuddyVariant = CN_VARIANT): string[] {
   const home = homedir()
+  const filename = variant.desktopFilename ?? 'workbuddy-desktop.info'
   if (process.platform === 'darwin') {
-    return [join(home, 'Library', 'Application Support', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info')]
+    return [
+      ...currentLayoutDesktopAuthCandidates(home, filename, variant),
+      join(home, 'Library', 'Application Support', ...DESKTOP_AUTH_DIR_PARTS, filename),
+    ]
   }
   if (process.platform === 'win32') {
     return [
-      join(home, 'AppData', 'Local', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info'),
-      join(home, 'AppData', 'Roaming', 'CodeBuddyExtension', 'Data', 'Public', 'auth', 'workbuddy-desktop.info'),
+      ...currentLayoutDesktopAuthCandidates(home, filename, variant),
+      join(home, 'AppData', 'Local', ...DESKTOP_AUTH_DIR_PARTS, filename),
+      join(home, 'AppData', 'Roaming', ...DESKTOP_AUTH_DIR_PARTS, filename),
     ]
   }
   if (process.platform === 'linux') {
-    const linux = join(home, '.config', ...DESKTOP_AUTH_RELATIVE_PATH)
-    return isWsl() ? [...wslDesktopAuthCandidates(home), linux] : [linux]
+    const linux = [
+      ...currentLayoutDesktopAuthCandidates(home, filename, variant),
+      join(home, '.config', ...DESKTOP_AUTH_DIR_PARTS, filename),
+    ]
+    return isWsl() ? [...wslDesktopAuthCandidates(home, filename, variant), ...linux] : linux
   }
   return []
 }
@@ -167,6 +209,5 @@ export function desktopAuthCandidatesFor(variant: WorkBuddyVariant): string[] {
   if (variant.kind === 'zcode') {
     return defaultZCodeDesktopCandidates(variant.desktopFilename ?? 'credentials.json')
   }
-  return defaultDesktopAuthCandidates().map(path => join(dirname(path), variant.desktopFilename!))
+  return defaultDesktopAuthCandidates(variant)
 }
-

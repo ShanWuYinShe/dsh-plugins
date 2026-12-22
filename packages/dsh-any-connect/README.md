@@ -237,8 +237,9 @@ dsh-any-connect status --provider zcode-start-plan
 > 自动复用，不受影响）；旧位置的 `zcode-device-mid` 也会重建为新的设备标识。
 
 **不属于本插件**（只读）：WorkBuddy 桌面端的
-`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/*.info`
-与 ZCode 桌面端的 `~/.zcode/v2/credentials.json`——这两个文件由各自的桌面
+`~/.workbuddy/auth/*.info`（WorkBuddy AI 为 `~/.workbuddy-ai/auth/*.info`；
+旧版 / 回退位置为 `CodeBuddyExtension/Data/Public/auth/*.info`）
+与 ZCode 桌面端的 `~/.zcode/v2/credentials.json`——这些文件由各自的桌面
 应用管理，插件读取它们以获得登录态，从不写入。
 
 ---
