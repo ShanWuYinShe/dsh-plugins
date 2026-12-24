@@ -91,7 +91,7 @@ main 分支的每次 dsh 稳定版适配都归档为一个 git tag，**由用户
 
   ```bash
   git checkout dsh-v0.1.2-rc.1          # 查看某次适配的代码状态
-  git worktree add -b hotfix/dsh-0.1.2 .agents/worktrees/hotfix/dsh-0.1.2 dsh-v0.1.2-rc.1   # 以它为基线热修
+  git worktree add -b hotfix/dsh-0.1.2 <worktree 目录> dsh-v0.1.2-rc.1   # 以它为基线热修
   ```
 
   回退后重新发布需要按「版本号规则」把包版本跳到高于已归档版本（tag
@@ -206,7 +206,7 @@ Releases 页取对应版本 tarball 资产的 URL，`dsh plugin add <tarball URL
 1. **核对宿主阶段与目标分支（动手第一步）**：
    先跑 `bun run dsh-status` 确认状态：
    - **待命期**（进行中预发布线为“无”）：**无需创建或维护 `alpha` 分支**，目标分支（PR 的 base）为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
-   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - **活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha <worktree 目录> main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
    **所有分支（含 `main` / `alpha` 长期分支）一律不接受直接 push 代码**。确认目标分支后，**从目标分支拉出一个工作分支**（如 `fix/glm54-whitelist`、`adapt/0.2.3`，用 worktree 隔离），在工作分支修改代码、提交、推远程、开 PR（base = 目标分支，head = 工作分支），CI `test.yml` 全绿后 `gh pr merge --rebase --delete-branch` 合入目标分支。禁止把改动直接提交/推送到目标分支。
 2. 启动隔离测试实例（独立 `DSH_HOME` + 本地路径安装插件），在真实浏览器
    里验证功能与控制台（详见 AGENTS.md「CI 门禁与本地验证分工」）。未通过就回到 1，
@@ -308,7 +308,7 @@ done
 压缩成单个提交搬进 main 并适配该正式版。
 
 - **工作区隔离**：主检出常驻 `main` 不切分支；`alpha` 按需用 `git worktree add -b alpha
-  .agents/worktrees/alpha main` 建独立工作树，两条线各自 `bun install` + `bun run build`——
+  <worktree 目录> main` 建独立工作树，两条线各自 `bun install` + `bun run build`——
   `lib/` 与 `node_modules` 不受 git 管理，只在所属工作树生效。进入任一工作树后先
   `bun install`，构建产物可疑就重新 build。
 - **收敛时搬源码**：只搬 `src/`、`client/`、`CHANGELOG.md` 和 `package.json`
@@ -447,8 +447,8 @@ main** 重新拉一条 alpha 分支来适配它；该线发完最新 rc（即其
    **才从当下的最新 main 分叉创建 alpha 分支**：
 
    ```bash
-   git worktree add -b alpha .agents/worktrees/alpha main   # 主检出常驻 main
-   cd .agents/worktrees/alpha
+   git worktree add -b alpha <worktree 目录> main   # 主检出常驻 main
+   cd <worktree 目录>
    node scripts/adapt-dsh.mjs <新线版本>   # 改全部 @deepseek-ai/dsh-* range 与 engines.dsh
    # ↑ 确认无破坏性变更、旧宿主验证通过后可加 --compat <同线下界> 写兼容范围（见「兼容声明与 engines.dsh」）
    bun install                             # 重新生成 lockfile

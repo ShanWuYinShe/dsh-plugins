@@ -44,7 +44,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
 
 0. **核对宿主阶段与目标分支（动手第一步）**：必须先跑 `bun run dsh-status`。
    - 若为**待命期**（进行中预发布线为“无”）：**无需创建或更新 `alpha` 分支**，目标分支直接为 **`main`**，版本号使用**纯 semver 正式版**（如 `0.4.1`），发正式 Release；
-   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha .agents/worktrees/alpha main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
+   - 若为**活跃期**（存在进行中的新 alpha 线）：若尚未创建 `alpha` 分支，先从最新 `main` 建 `alpha` 工作树（`git worktree add -b alpha <worktree 目录> main`，主检出常驻 `main`），进入后 `bun install` 并跑 `bun run adapt <新线版本>`；目标分支（PR 的 base）为 **`alpha`**，版本号带 **`-alpha.N` / `-rc.N`**，发 prerelease Release；`main` 搁置。
    **所有分支（含 `main` / `alpha`）一律不接受直接 push 代码**：从目标分支拉工作分支（worktree 隔离）开发，推远程后开 PR（base = 目标分支），CI 全绿后 `gh pr merge --rebase --delete-branch`，tag 只落在已合并的提交上。
 1. 在**工作分支**开发（基于目标分支）+ `bun run test:ci`（build + typecheck + test）全绿；
 2. 启动隔离测试实例真实验证（不占用用户的 `~/.dsh`）：
