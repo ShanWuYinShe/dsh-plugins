@@ -226,7 +226,7 @@ Releases 页取对应版本 tarball 资产的 URL，`dsh plugin add <tarball URL
    每一处行为变更都要有 CHANGELOG 与版本号对应。**任何一项对不上就不要推**。
    另跑一遍 `bun run gate` 干跑，确认门禁视角下该版本可发布。
 5. 推**工作分支**并开 PR（base = 目标分支，head = 工作分支；**不要直接推目标分支**）。CI（`.github/workflows/test.yml`）只跑测试，永远不发布；全绿后 `gh pr merge --rebase --delete-branch` 合入目标分支，随后 `git fetch --prune && git pull --ff-only` 同步并清理 worktree 与工作分支。
-6. **明确要发版时才打 tag**（annotated，详见 skill dsh-plugin-tag）：先
+6. **明确要发版时才打 tag**（annotated，详见 skill `dsh-plugin-release`「Tag 操作」）：先
    `git fetch --prune && git pull --ff-only` 让本地目标分支与远程一致（tag 必须落在已合并的提交上），再
    `git tag -a <目录>-v<版本> -m "<包名> v<版本>"`，然后**逐个**执行
    `git push origin <目录>-v<版本>`——一次只推一个 tag，推完确认它触发了流水
