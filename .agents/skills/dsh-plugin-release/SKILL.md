@@ -145,11 +145,10 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
    **单次推超过 3 个 tag 时 GitHub 不产生任何 `push` 事件**（CI 完全不触发）；
    本仓库 `publish.yml` 的仓库级并发组 `group: publish` 只允许「1 个 running + 1 个 pending」，
    **新排队的 run 会取消前一个 pending 的 run**（中间流水被顶成 cancelled，Release 永远不建）。
-   机制权威见全局 `git-workflow`「打 tag 与推送纪律」，本仓库操作见 skill dsh-plugin-tag。
+   机制权威见全局 `git-workflow`「打 tag 与推送纪律」，本仓库命名与操作口径见下节。
 
    多包同发时顺序固定为：**先推工作分支 → 开 PR → CI 全绿后合并入目标分支**
-   （分支 / PR 推送只跑测试）→ **再逐个 tag 推送并逐条确认**
-   （完整循环脚本见 skill dsh-plugin-tag「标准流程」）。
+   （分支 / PR 推送只跑测试）→ **再逐个 tag 推送并逐条确认**。
 6. **验证通过即推发（常设约定：实例验证即发版授权）**：改动在**独立 dsh 测试
    实例**（独立 `DSH_HOME`、link 装待发产物、真实宿主版本与适配目标一致）中
    完成端到端验证且无问题后，**自动继续推工作分支 → 开 PR → CI 全绿后合并 → 打 tag 发版**，无需每次再向
@@ -167,6 +166,28 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
 RELEASING.md「日常发布流程」——工作未完成期间代码可以本地 commit（worktree
 隔离），分支推送只跑测试；**不要打 tag**——推 tag 即发版。
 
+## Tag 操作
+
+- 包发布 tag 使用 `<目录>-v<版本>`，版本必须与对应 `packages/<目录>/package.json` 完全一致；宿主适配归档 tag 使用 `dsh-v<基线>`，只打在已合并的 `main` 提交上。
+- 发布 tag 必须是 annotated；能启用 SSH 签名时可保留 GitHub Verified，但密钥只留在本机配置，不进仓库。
+- PR 合并并同步目标分支后再打 tag。显式指定发布提交，不写“失败后打到 HEAD”的兜底：
+
+  ```bash
+  bun run gate
+  git tag -a <tag> -m "<包名> v<版本>" <发布提交>
+  git rev-parse <tag>^{commit}
+  git rev-parse <发布提交>
+  git push origin <tag>
+  RUN=$(gh run list --workflow=publish.yml --branch <tag> --limit 1 \
+    --json databaseId,event --jq 'map(select(.event=="push")) | .[0].databaseId // empty')
+  test -n "$RUN" || { echo "$tag 未触发 publish"; exit 1; }
+  gh run watch "$RUN" --exit-status
+  ```
+
+  两次 `rev-parse` 必须相同；流水成功后再处理下一个 tag。单次推送超过 3 个 tag 以及本仓库并发组会静默丢触发，原因见全局 `git-workflow`。
+- 尚未推送的错 tag 可本地删除重打。已推送但尚无同名 Release 时，可确认后逐个删除本地与远程 tag，再原样重打；已建 Release 的 tag 永不移动或删除，只能升版本发新 tag。
+- 已发布版本号不可复用，已推 tag 不可 force 更新；存量轻量 tag 只读，不改写、不补签名。
+
 ## 版本与推送约定
 
 - 版本号只在本地手工改（各包 `package.json` 的 `version`），CI 绝不改写。
@@ -178,8 +199,7 @@ RELEASING.md「日常发布流程」——工作未完成期间代码可以本�
   `>=<下界> <下一线>-0`，取值以 `bun run dsh-status` 的基线为准）与依赖 range（`^版本`）分开表述。
 - 合入 `main` / `alpha` 的 PR 与工作分支推送只跑测试（test.yml），永远不发布；发版只由 tag 推送触发
   （GitHub Release tarball 分发，不经过 npm）。**tag 由你明确打出，CI 绝不创建 tag**——没推 tag 就没有任何 Release。
-  tag 命名、annotated、逐个推送与逐条确认的完整流程见 skill dsh-plugin-tag「标准流程」
-  （含两条静默失败机制：单次推超 3 个 tag 不产生任何 `push` 事件；本仓库并发组会顶掉排队 run）。
+  命名、annotated、逐个推送与逐条确认见下节「Tag 操作」。
   门禁规则（打 tag 发版时强制执行）：版本号**严格低于**已归档版本会直接红；「改了代码没升版本号」
   不是 CI 红灯——那种推送只跑测试，想发版就升版本打新 tag。版本与已归档 tag 相同则幂等跳过。
   任何情况下不满足发布条件的包不会出现在 Release 资产里。
