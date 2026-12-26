@@ -281,8 +281,7 @@ curl -sS "http://127.0.0.1:$PORT/plugins/dsh-any-connect/zcode-sp/status" -H "Ho
 
 - 验证"客户端选了 start-plan"：把真实 `credentials.json` 复制到临时目录，旁边放一份 `setting.json`
   （`providerFamilyConnectionSelections.bigmodel.kind = start-plan`），用 `ZCODE_AUTH_FILE` 指过去；**不要改用户真实的 `~/.zcode/v2/setting.json`**。
-- 浏览器侧用 `~/.local/bin/agent-browser`（全路径，PATH 顺序不保证）。受限会话按当前 harness 的提权路径原生启动该命令（DSH/Codex 的 `danger-full-access` 口径见用户级规程）
-  （wrapper 不注入 `--no-sandbox`、不重定向目录，靠硬失败引导提权）；`SingletonLock: File exists` 时按报错里的实际 profile 路径删 `Singleton*` 再开。
+- 交互式浏览器验证优先用当前 harness 的原生浏览器/CUA；需要可重复脚本断言时直接调用上游 `agent-browser`，每次使用唯一的 `--session` 并在 `trap`/`finally` 中关闭自己的 session。不要连接日常 Chrome 或使用 `close --all`；沙盒拒写 `~/.agent-browser` 时按当前 harness 的目录放行机制处理。
 - **新 `DSH_HOME` 首次打开 Web 端看不到模型选择器**：composer 停在「Choose workspace to start」，先用目录选择器把仓库目录
   加为 workspace 并选中，`Select model` 才出现；改前/改后截图必须同一实例、同一视口、同一模型目录。
 - **变体 id 与路由前缀不同**：注册/查询键是 `zcode-start-plan`，status 路由前缀是 `zcode-sp`；对 provider-usage 的 usage 路由用错键会得到
