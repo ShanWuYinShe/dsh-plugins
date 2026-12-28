@@ -91,9 +91,9 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
    `bun install`。若报告 `unable to write files to tempdir: EPERM`，按报错中的真实路径补齐放行；
    不把重定向 `TMPDIR` 或 `BUN_INSTALL_CACHE_DIR` 当作长期解法。
 
-   **新 alpha 线刚发布时 npmmirror 会同步滞后**：
+   **新 alpha 线刚发布时镜像可能同步滞后**：
    在 `.workwork/dsh-host` 装目标宿主时 `bun add` 可能报个别子包 404，漏的恰是
-   宿主刚新增/刚发版的子包（本机 npm/bun 默认走 npmmirror，镜像同步滞后）。解法是单次
+   宿主刚新增/刚发版的子包（registry 以 `npm config get registry` 现查；若走镜像则可能尚未同步）。解法是单次
    安装显式覆盖官方源（env 前缀即可，不落任何配置）：
 
    ```bash
