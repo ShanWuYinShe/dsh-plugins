@@ -264,8 +264,7 @@ Host 一发浏览器就收到（取证见 `catalog-refresh.ts` 的 `notifyCatalo
 ② 不注册 `registerModelDiscovery`（插件是 profile 自带路由 + 自有目录刷新链路，用户从不填 endpoint，网关也不是标准列模型端点，会落 `DISCOVERY_UNSUPPORTED`）；
 ③ 各变体配置卡合在一张 `plugins.bundle.config` 卡内，不拆 `plugins.row.config`（两种 slot 都合法，现行取 bundle 配置）。
 
-worktree 里跑 `bun run test:ci` 前必须先 `bun install`（缺 node_modules 会报 `spawnSync .../node_modules/.bin/tsc ENOENT`）；
-沙盒下装包要带 `BUN_INSTALL_CACHE_DIR=<repo>/.workwork/bun-cache`。
+worktree 里跑 `bun run test:ci` 前必须先 `bun install`（缺 node_modules 会报 `spawnSync .../node_modules/.bin/tsc ENOENT`）；沙盒下先把 Bun 缓存和临时目录加入当前 harness 的目录放行配置，不重定向 `BUN_INSTALL_CACHE_DIR`。
 
 ## 十、隔离实例端到端验证（改插件后必跑）
 

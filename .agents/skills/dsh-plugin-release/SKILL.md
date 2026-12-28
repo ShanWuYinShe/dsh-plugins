@@ -87,14 +87,9 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
      `DSH_HOME=<验证 home> node <host>/lib/bin.js plugin --profile web add <本地路径>`
      （profile 首次使用自动初始化，可在起宿主前装好）。
 
-   **沙盒下 bun 装包**：`~/.bun/install/cache` 按当前 harness 的沙盒目录放行配置处理（DSH 的放行清单见 `sandbox-adaptation`），
-   `bun install` 无需任何重定向。未配放行的环境会报 `error: bun is unable to write
-   files to tempdir: EPERM`——报错有误导，真因是默认缓存目录不可写（重定向 `TMPDIR` 无效），
-   解法是给它一个工作区内的缓存目录：
-
-   ```bash
-   BUN_INSTALL_CACHE_DIR=<repo>/.workwork/bun-cache bun install
-   ```
+   **沙盒下 bun 装包**：先把 `~/.bun/install/cache` 加进当前 harness 的沙盒目录放行配置，再直接运行
+   `bun install`。若报告 `unable to write files to tempdir: EPERM`，按报错中的真实路径补齐放行；
+   不把重定向 `TMPDIR` 或 `BUN_INSTALL_CACHE_DIR` 当作长期解法。
 
    **新 alpha 线刚发布时 npmmirror 会同步滞后**：
    在 `.workwork/dsh-host` 装目标宿主时 `bun add` 可能报个别子包 404，漏的恰是
@@ -105,8 +100,7 @@ description: DSH 插件双分支发布体系。触发：发版、升版本号、
    npm_config_registry=https://registry.npmjs.org bun add @deepseek-ai/dsh@<目标版本>
    ```
 
-   `bun pm trust` 同样要带 `BUN_INSTALL_CACHE_DIR` 重定向（漏了报同款
-   `unable to write files to tempdir: EPERM`——trust 也要写缓存/临时目录）。
+   `bun pm trust` 也写相同的缓存和临时目录，使用同一套 harness 目录放行配置。
 
    **适配 rc 时务必检查传递依赖的版本漂移**：`adapt-dsh` 只改 `@deepseek-ai/dsh-*`
    的 range，**不会动第三方依赖**。若宿主新增/升级了某个被插件直接依赖的库
