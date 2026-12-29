@@ -19,7 +19,7 @@
    发布门禁会校验，待命期发 `-alpha.N` 会被直接拒绝。
 
 另：worktree 里跑 `bun run test:ci` 前必须先 `bun install`——worktree 有自己的目录，缺 `node_modules` 时 build 会报
-`spawnSync .../node_modules/.bin/tsc ENOENT`。沙盒下装包要带 `BUN_INSTALL_CACHE_DIR=<repo>/.workwork/bun-cache`。
+`spawnSync .../node_modules/.bin/tsc ENOENT`。沙盒下装包报 `EPERM` 时按 `sandbox-adaptation` 把报错目录加入当前 harness 放行配置，不重定向缓存变量。
 
 ## 宿主接口审计：三处「已评估、有意不采用」
 
@@ -46,31 +46,3 @@
   （**但重定向后它读不到真实登录态**，会报 "Authentication required"，所以它无法直接充当 chat 对照）。
 - 查内置 provider 配置的权威位置：`Contents/Resources/config/provider/zcode-builtin.json`（含每个 provider 的
   `baseUrl` / `access.mode`，是"端点属于哪条通道"的权威来源）。
-
-## 宿主 0.2.2 线的适配面（rc.1 历史参考；现行以 dsh-status 为准）
-
-> 本节记录 0.2.2-rc.1 的适配结论。现行宿主线与引擎版本以 `bun run dsh-status` 的输出为准，不要照抄旧版本号。
-
-- **0.2.2-rc.1 是纯版本发布**：把 alpha.3 与 rc.1 的 `@deepseek-ai/dsh-*` 与 vendor 包
-  `.d.ts` 逐文件比对，hash 全同（零 API 变化）；当时适配命令为 `bun run adapt 0.2.2-rc.1`
-  + 手工前移 vendor：`cordis ~4.1.0`、`schemastery ~3.19.0`、`cordis-plugin-loader ~1.1.0`
-  （pi-ai 保持 `^1.3.0`、node-addon-system 保持 `~0.1.2`），当时无需改代码；现行版本按 dsh-status 重新适配。
-  取数口径：装不同版本宿主到两个目录，递归比对 `lib/**/*.d.ts` 的 sha256。
-  bin 自包含闭包随之变为 cordis 4.1.0 / cosmokit 1.9.0 / dsh-* 0.2.2-rc.1 /
-  schemastery 3.19.0 / zod 4.4.3（构建时用 esbuild `metafile` 重算）。
-- **pi-ai profile 新必填字段**：`ResolvedPiAiProviderProfile` 增加了
-  `maxRequestImages`（默认 50）与 `imageOffloadCountQuantum`（默认 10，必须 ≤ `maxRequestImages`）。
-  这两个默认常量在 `dsh-llm-pi-ai` 的 `config.d.ts` 里导出，但**没有从包入口再导出**，
-  构造 profile 时按同值字面量补齐（见 `src/adapter.ts` 的 `REQUEST_IMAGE_BUDGETS`）。
-  保留图片张数超限时宿主以 `IMAGE_OFFLOAD_REQUIRED` 失败并给出需卸载的最旧张数
-  （除 base64 字节上限外的另一重约束）。
-- **不要向「设置 → 模型」页声明 provider 目录项**：宿主该页只对 `llm-pi-ai` / `llm-deepseek`
-  两种命名空间渲染编辑器；插件自己的命名空间是 `layout=unknown`，只会得到一张
-  「其余字段在 cordis.patch.yml 中」且『应用』被禁用的死卡片（0.2.1-rc.5 与 0.2.2-alpha.3
-  行为一致）。模型选择器与模型目录来自 `llm.registerAdapter` + `llm.listProviders()`，
-  不依赖 `registerConfigurableProviders`；配置面在 `plugins.bundle.config` 卡片。
-  回归锁：`test/settings-integration.test.ts` 断言 `listConfigurableProviders()` 为空。
-- **composer 槽位不要放 fixed 覆盖层**：0.2.2-alpha.3 给 composer seat 加了
-  `will-change: transform`，该 seat 因此成为 fixed 后代的包含块；宿主注释要求 composer 内
-  所有 fixed 浮层一律 portal 到 `document.body`。本插件在 composer 槽位只放内联文本
-  （`conversation.input.model.label`），不要在那里新增 `position: fixed` 弹层。

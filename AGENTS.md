@@ -34,7 +34,7 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
 
 重活（全量测试、稳定性压测、覆盖率、依赖审计、打包）一律交给 GitHub Actions，本地只跑秒级检查。
 完整流程见全局 skill `github-ci-flow`：开发分支推送 → `gh pr create` → `gh pr checks --watch` 全绿 →
-`gh pr merge --rebase --delete-branch` → 本地 `git pull --ff-only` 并清理 worktree。
+`gh pr merge --rebase --delete-branch` → 本地 `git pull --ff-only`。worktree 交由当前 harness 管理。
 
 - 本地（提交前，秒级；worktree 内先 `bun install --frozen-lockfile` 一次）：
   - `bun run dsh-status`（约 3s，「分支选择铁律」的动手前置核对）；
@@ -54,20 +54,15 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
 - CI 覆盖不到、必须本地/真机验证的：**真实 DSH 测试实例验证**（独立 `DSH_HOME` + 本地路径安装插件 + 浏览器验证功能与控制台）——发布前必须实际执行，CI 只跑自动化测试（见 RELEASING.md「日常发布流程」）；Linux 平台行为以 CI 的 ubuntu-24.04 为准，平台相关用例按「约定」保持平台无关，无需本地容器复跑。
 - 发版/发布门禁不变：发布门槛仍是「功能完成 + `bun run test:ci` 全绿 + DSH 测试实例验证通过」，其中 `test:ci` 与稳定性/门禁校验由 CI（`Test` job / `publish.yml`）执行；bump 版本后逐个推 tag 触发 `publish.yml`，tag 纪律见 RELEASING.md「tag 推送纪律」与 skill `dsh-plugin-release`。`market` 分支是发布产物分支，禁止手工编辑、不作为 PR 目标。
 
-## 分支选择铁律：动手前必跑 `bun run dsh-status`
+## 分支选择（动手前必跑 `bun run dsh-status`）
 
-**任何开发、修复、依赖调整或发版前，必须先跑 `bun run dsh-status` 核对宿主状态，严禁凭经验盲目开工：**
+任何开发、修复、依赖调整或发版前，先跑 `bun run dsh-status`，按 `RELEASING.md`「分支模型」确定阶段与目标分支：
 
-1. **待命期**（`dsh-status` 报告「进行中预发布线: 无」）：
-   - **无需创建 `alpha` 分支，也不用更新 `alpha` 分支**；仓库保持单主干 **`main`** 运行。
-   - **日常功能与修复**：目标分支为 **`main`**；改动仍从 `main` 拉工作分支（worktree 隔离）→ 推远程 → 开 PR → CI 全绿后 rebase 合入，不在主检出直接提交。版本号为**纯 semver 正式版**（如 `0.4.1`），发正式 Release。
-2. **活跃期**（`dsh-status` 报告存在高于稳定 rc 的新 `-alpha` 线）：
-   - **创建/进入分支**：若 `alpha` 分支未创建，从最新 **`main`** 用 worktree 创建 `alpha` 分支（`git worktree add -b alpha <worktree 目录> main`，主检出常驻 `main`）；进入该工作树后 `bun install`（依赖与构建产物按工作树各自安装），再执行 `bun run adapt <新线版本>` 开始跟进。
-   - **功能与修复**：一律落在 **`alpha`**，版本号为 `-alpha.N`（进 rc 后换 `-rc.N`），发 prerelease Release。
-   - **`main` 分支搁置**：停在原地不开发不发布，不 cherry-pick。
-3. **收敛期**（DSH 该线发完最新 rc 即正式版）：
-   - 在 `alpha` 适配最新 rc 并去后缀转正为正式版，压缩成单个基于 main 的提交合入 `main`，发正式 Release。
-   - **合回后彻底删除 `alpha` 分支（本地与远程）**，回到待命期（无 alpha 分支状态），等待 DSH 下一次发布新 alpha 线。
+- 待命期：目标分支 `main`，从 `main` 拉工作分支。
+- 活跃期：`main` 搁置，目标分支 `alpha`；`alpha` 尚未创建时用独立工作区建立，依赖和构建产物不跨工作区。
+- 收敛期：按 `RELEASING.md` 把 `alpha` 合回 `main` 并删除 `alpha`。
+
+任何分支都走工作分支 + PR，禁止直接 push 目标分支。worktree 的创建与清理由当前 harness 管理，不手工搬动已托管的目录。
 
 ## 已知技术债
 
@@ -114,7 +109,7 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
   重新 `bun run build`，回归由包内 `test/bin-self-contained.test.ts` 守住。bin 的第三方内联闭包
   由构建期 esbuild metafile 写出 `.workwork/bin-closure.json`，`test/third-party-notices.test.ts`
   核对 `THIRD_PARTY_NOTICES.md` 表格与闭包完全一致——改 bin 依赖后重跑 build 并按测试提示同步表格。
-- 发布相关（分支模型、发布纪律、版本号/推送门禁）：详见 skill dsh-plugin-release；跨分支 worktree 操作：详见 skill dsh-plugin-worktree。
+- 发布相关（分支模型、发布纪律、版本号/推送门禁）：权威规则见 `RELEASING.md`，实测操作坑见 skill `dsh-plugin-release`。
 - 提交信息按 skill `git-workflow` 写（全局 Commit 格式 `<分类>(<范围>): <中文描述>`），本项目惯例用
   中文分类前缀（`新增:` / `修复:` / `重构:` / `文档:` / `测试:` / `ci:` 等）。
 - 测试环境通过 vitest 配置里的 `DSH_HOME` 与真实用户目录隔离，不要在测试里
@@ -157,6 +152,5 @@ esbuild 解析的是 **生成产物** `lib/typert.remote-client.js`，因此 Typ
 
 | skill | 何时加载 |
 |---|---|
-| `dsh-plugin-release` | 分支模型、发布纪律、版本号与推送门禁 |
-| `dsh-plugin-worktree` | 跨分支 worktree 操作 |
+| `dsh-plugin-release` | 发布前隔离实例验证与发布操作实测坑（规则以 RELEASING.md 为准） |
 | `dsh-any-connect-channels` | 改 dsh-any-connect 任一渠道 / 排查额度、限流、模型目录时 |
